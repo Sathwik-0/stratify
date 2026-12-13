@@ -36,6 +36,7 @@ export default function Home() {
       const data = await res.json()
       if (data.cached) { router.push(`/xray/${slug}`); return }
       if (data.jobId)  { router.push(`/loading-analysis?jobId=${data.jobId}&slug=${slug}`); return }
+      if (data.queued) { router.push(`/loading-analysis?slug=${slug}`); return }
       setSearchError(data.error ?? 'Could not start the analysis. Try again.')
     } catch {
       setSearchError('Could not reach the server. Try again.')
@@ -86,6 +87,8 @@ export default function Home() {
         router.push(`/xray/${company.slug}`)
       } else if (aData.jobId) {
         router.push(`/loading-analysis?jobId=${aData.jobId}&slug=${company.slug}`)
+      } else if (aData.queued) {
+        router.push(`/loading-analysis?slug=${company.slug}`)
       } else {
         setSearchError(aData.error ?? 'Could not start the analysis. Try again.')
       }

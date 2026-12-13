@@ -5,7 +5,7 @@ import { after, type NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { parseDbTimestamp } from '@/lib/time'
-import { runJob } from '@/lib/pipeline/run'
+import { advanceQueue, workOn } from '@/lib/queue'
 import { ACTIVE_STATUSES, JOB_MAX_AGE_MS, JOB_PIPELINE, isRunnable, loadJob, type JobRow } from '@/lib/pipeline/state'
 
 /** Reports progress and, if no worker is on the job (it timed out or was waiting), restarts it. */
@@ -26,7 +26,12 @@ export async function POST(req: NextRequest) {
     const isAbandoned = Date.now() - parseDbTimestamp(job.created_at) > JOB_MAX_AGE_MS
     if (isAbandoned || job.metadata?.pipeline !== JOB_PIPELINE) return Response.json(await expireJob(job))
 
-    if (isRunnable(job)) after(() => runJob(jobId))
+    // Out of daily quota: the queue decides when it continues, so the page shows its place there.
+    if (job.metadata.quotaPaused) {
+      after(advanceQueue)
+      return Response.json({ status: 'queued' })
+    }
+    if (isRunnable(job)) after(() => workOn(jobId))
 
     return Response.json({
       status:        job.status,

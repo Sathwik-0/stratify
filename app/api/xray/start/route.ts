@@ -4,10 +4,9 @@ export const maxDuration = 300
 import { after, type NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
-import { generateCorrelationId } from '@/lib/correlation'
+import { hasAdminSecret } from '@/lib/admin-auth'
 import { getXrayFreshness, type RefreshPolicy } from '@/lib/xray-cache'
-import { runJob } from '@/lib/pipeline/run'
-import { ACTIVE_STATUSES, JOB_MAX_AGE_MS, JOB_PIPELINE, newJobState } from '@/lib/pipeline/state'
+import { enqueue, findOpenEntry, nextJob, workOn } from '@/lib/queue'
 
 export async function POST(req: NextRequest) {
   try {
@@ -34,40 +33,28 @@ export async function POST(req: NextRequest) {
       return Response.json({ jobId: null, cached: true, slug, analyzedAt: freshness.analyzedAt, freshness })
     }
 
-    const running = await findRunningJob(company.id)
-    if (running) return Response.json({ jobId: running, cached: false, slug })
-
-    const { allowed, limit } = await checkRateLimit(req, '/api/xray/start')
-    if (!allowed) return rateLimitResponse(limit)
-
-    const { data: job, error: jobError } = await supabaseAdmin.from('jobs').insert({
-      company_id: company.id, status: 'scraping', current_step: 'Collecting Google Play reviews', progress_percent: 5,
-      timeout_at: new Date(Date.now() + JOB_MAX_AGE_MS).toISOString(),
-      metadata:   newJobState(generateCorrelationId(slug)),
-    }).select('id').single()
-    if (jobError) throw new Error(`Failed to create job: ${jobError.message}`)
+    // Someone already asked for this app: join that report instead of paying for another.
+    const open = await findOpenEntry(company.id)
+    if (!open) {
+      const { allowed, limit } = await checkRateLimit(req, '/api/xray/start')
+      if (!allowed) return rateLimitResponse(limit)
+    }
+    const entry = await enqueue(company.id, wantsForce ? 'refresh' : 'visitor')
+    if (entry.status === 'running' && entry.job_id) return Response.json({ jobId: entry.job_id, cached: false, slug })
 
     // Keeps working after the response is sent. If it runs out of time, polling resumes it.
-    after(() => runJob(job.id))
-    return Response.json({ jobId: job.id, cached: false, slug })
+    const next = await nextJob()
+    if (next) after(() => workOn(next.jobId))
+    if (next && next.companyId === company.id) return Response.json({ jobId: next.jobId, cached: false, slug })
+    return Response.json({ jobId: null, queued: true, cached: false, slug })
   } catch (error) {
     console.error('[start]', error)
     return Response.json({ error: 'Could not start the analysis. Please try again.' }, { status: 500 })
   }
 }
 
-async function findRunningJob(companyId: string): Promise<string | null> {
-  const { data, error } = await supabaseAdmin.from('jobs').select('id')
-    .eq('company_id', companyId).in('status', ACTIVE_STATUSES).eq('metadata->>pipeline', JOB_PIPELINE)
-    .gt('created_at', new Date(Date.now() - JOB_MAX_AGE_MS).toISOString())
-    .order('created_at', { ascending: false }).limit(1)
-  if (error) throw new Error(error.message)
-  return data?.[0]?.id ?? null
-}
-
 /** A forced refresh spends AI quota and replaces a public report, so visitors cannot trigger it. */
 function canForceRefresh(req: NextRequest): boolean {
   if (process.env.NODE_ENV === 'development') return true
-  const secret = process.env.DEBUG_SECRET
-  return Boolean(secret) && req.headers.get('authorization') === `Bearer ${secret}`
+  return hasAdminSecret(req)
 }

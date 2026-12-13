@@ -174,7 +174,7 @@ export default function CompareContent() {
 
       if (data.needsAnalysis?.length) {
         const missing = data.needsAnalysis.join(' and ')
-        setError(`${missing} still being analyzed. This takes a few minutes; try again shortly.`)
+        setError(`${missing} still being analyzed. This takes a few minutes, or a few hours when today's free AI quota is used up.`)
       } else if (data.error) {
         setError(data.error)
       } else {

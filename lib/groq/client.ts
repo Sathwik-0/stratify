@@ -4,6 +4,7 @@ import { logTelemetry } from '@/lib/quality-gate'
 import { sleep } from '@/lib/retry'
 import { MODELS, modelForPass } from './models'
 import { Pacer } from './pacer'
+import { recordDailyUsage } from './usage'
 
 export { MODELS }
 export const PROVIDER = 'groq'
@@ -23,6 +24,8 @@ export interface CallContext {
   deadline:  number
   usage:     CallUsage[]
   events:    TelemetryEvent[]
+  /** Who the work is for, used in the daily token totals. */
+  source?:   string
   heartbeat: () => Promise<void>
 }
 
@@ -37,15 +40,19 @@ export class PauseError extends Error {
 }
 
 export class DailyLimitError extends Error {
-  constructor() {
-    super('Today\'s free AI quota is used up. Please try again tomorrow.')
+  readonly resumeInMs: number
+  constructor(resumeInMs: number) {
+    super('Today\'s free AI quota is used up. Please try again in a few hours.')
     this.name = 'DailyLimitError'
+    this.resumeInMs = resumeInMs
   }
 }
 
 const MAX_ATTEMPTS     = 4
 const CALL_RESERVE_MS  = 30_000 // Do not start a call with less time than this left.
 const DAILY_WAIT_MS    = 10 * 60_000
+// Quota trickles back at about 8K tokens an hour. Waiting less would only buy a call or two.
+const DAILY_RESUME_MS  = 2 * 60 * 60_000
 const RETRY_DELAY_MS   = 1_500
 const MAX_INLINE_WAIT_MS = 75_000 // Must stay below the job lease, or another worker takes over mid-wait.
 const pacer = new Pacer()
@@ -107,6 +114,7 @@ export async function callText({ system, user, temperature, maxTokens, pass, jso
         promptTokens: data.usage?.prompt_tokens ?? 0, completionTokens: data.usage?.completion_tokens ?? 0,
       }
       ctx?.usage.push(usage)
+      await recordDailyUsage(ctx?.source ?? pass, model, usage.promptTokens, usage.completionTokens)
       if (choice.finish_reason === 'length') throw new Error('truncated: model ran out of output tokens')
       record(ctx, { eventType: 'pass_complete', passName: pass, latencyMs: Date.now() - start, tokenEstimate: usage.promptTokens + usage.completionTokens })
       return choice.message.content ?? ''
@@ -118,7 +126,7 @@ export async function callText({ system, user, temperature, maxTokens, pass, jso
 
       if (isRateLimit && (wait > DAILY_WAIT_MS || /per day/i.test(error.message ?? ''))) {
         record(ctx, { eventType: 'pass_failed', passName: pass, latencyMs: Date.now() - start, error: 'daily_limit' })
-        throw new DailyLimitError()
+        throw new DailyLimitError(Math.max(wait, DAILY_RESUME_MS))
       }
       // Groq reports invalid JSON mode output as a 400; another attempt usually fixes it.
       const isBadJson = /json_validate_failed|failed to (generate|validate) json/i.test(error?.message ?? '')

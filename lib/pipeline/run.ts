@@ -107,7 +107,6 @@ async function writeReport(run: Run) {
 function describeFailure(error: unknown, state: JobState) {
   if (error instanceof PipelineError) return { code: error.code, stage: error.stage, message: error.message, retryable: error.retryable }
   if (error instanceof ScrapeError)   return { code: error.code, stage: 'scraping', message: error.message, retryable: error.retryable }
-  if (error instanceof DailyLimitError) return { code: 'ai_daily_limit', stage: 'analysis', message: error.message, retryable: true }
   return {
     code:    state.reviews ? 'analysis_generation_failed' : 'scraper_internal_error',
     stage:   state.reviews ? 'analysis' : 'scraping',
@@ -123,6 +122,12 @@ async function handleStop(run: Run, error: unknown) {
   if (error instanceof PauseError) {
     await saveJob(run.job.id, { ...state, notBefore: Date.now() + error.resumeInMs }, {}, { release: true })
     console.log(`[job:${state.correlationId}] ${error.message}`)
+    return
+  }
+  if (error instanceof DailyLimitError) {
+    await saveJob(run.job.id, { ...state, quotaPaused: true, notBefore: Date.now() + error.resumeInMs },
+      { current_step: 'Waiting for AI quota to refill' }, { release: true })
+    console.log(`[job:${state.correlationId}] daily AI quota used up, resuming later`)
     return
   }
   console.error(`[job:${state.correlationId}] failed:`, error)
@@ -144,7 +149,7 @@ export async function runJob(jobId: string, budgetMs = RUN_BUDGET_MS): Promise<v
 
   const run: Run = {
     job, state,
-    ctx: { deadline, usage: [...(state.usage ?? [])], events: [...(state.events ?? [])], heartbeat: async () => { await checkpoint(run, {}, {}) } },
+    ctx: { deadline, source: state.source, usage: [...(state.usage ?? [])], events: [...(state.events ?? [])], heartbeat: async () => { await checkpoint(run, {}, {}) } },
   }
   try {
     if (!run.state.reviews) await collectReviews(run)

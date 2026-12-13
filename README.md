@@ -70,7 +70,7 @@ The app expects these core tables:
 - `rate_limits`
 - optional telemetry/eval tables used by the current pipeline
 
-Apply the files in `supabase/migrations/` in name order. The core tables are server-only: the public key has no access.
+New project: run `supabase/schema.sql` once. It already includes every migration. Existing project: apply new files in `supabase/migrations/` in name order. The core tables are server-only: the public key has no access.
 
 ## Groq Setup
 

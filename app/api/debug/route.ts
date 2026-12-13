@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
     checks,
     scraper: {
       provider:    'google-play-scraper',
-      version:     '10.1.2',
+      version:     '10.1.4',
       apifyMode:   false,
       architecture: 'provider-registry',
       note:        'Free scraping — no API key or credits required',

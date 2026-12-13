@@ -12,7 +12,7 @@ Stratify is an investor-grade Google Play intelligence MVP. It scrapes public Pl
 
 - Next.js 16 App Router
 - React 19
-- Supabase database and realtime job state
+- Supabase database and job state
 - Groq `openai/gpt-oss-20b` (classification) and `openai/gpt-oss-120b` (analysis)
 - `google-play-scraper`
 - TypeScript, ESLint, Tailwind CSS
@@ -23,10 +23,9 @@ Stratify is an investor-grade Google Play intelligence MVP. It scrapes public Pl
 User search/start
   -> POST /api/xray/search
   -> POST /api/xray/start
-  -> google-play-scraper provider
-  -> jobs row updated to scraped
-  -> POST /api/xray/poll runs Groq passes
-  -> xray_results upsert
+  -> background job: collect reviews, find themes, tag every review,
+     check quotes, write the report, save to xray_results
+  -> POST /api/xray/poll reports progress and resumes a paused job
   -> GET /api/xray/result
   -> /xray/[slug] renders normalized report
 ```
@@ -71,7 +70,7 @@ The app expects these core tables:
 - `rate_limits`
 - optional telemetry/eval tables used by the current pipeline
 
-Run the migration in `supabase/migrations/add_rate_limits.sql` if the durable limiter table does not exist.
+Apply the files in `supabase/migrations/` in name order. The core tables are server-only: the public key has no access.
 
 ## Groq Setup
 

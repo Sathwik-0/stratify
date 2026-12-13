@@ -116,7 +116,8 @@ export function rankAndFilterClusters(clusters: any[], maxCount = 5, ageHours = 
 // ── Source dominance enforcement (Doc 9 #22) ──────────────────────────────────
 // No single source type can represent > maxSourceDominance of total evidence refs
 export function enforceSourceDiversityMaximum(refs: EvidenceRef[]): EvidenceRef[] {
-  if (refs.length === 0) return refs
+  // With a single source there is nothing to balance; capping it just deleted 60% of the evidence.
+  if (new Set(refs.map(r => r.sourceType)).size < 2) return refs
   const maxAllowed = Math.floor(refs.length * OUTPUT_CONSTRAINTS.maxSourceDominance)
   const bySource: Record<string, EvidenceRef[]> = {}
 

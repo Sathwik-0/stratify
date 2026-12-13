@@ -19,7 +19,7 @@ import { supabaseAdmin } from './supabase-admin'
 const RATE_LIMITS: Record<string, { max: number; windowMs: number }> = {
   '/api/xray/start':  { max: 3,  windowMs: 60 * 60 * 1000 }, // 3/hr
   '/api/compare':     { max: 5,  windowMs: 60 * 60 * 1000 }, // 5/hr
-  '/api/xray/poll':   { max: 20, windowMs: 60 * 60 * 1000 }, // 20/hr (internal polling)
+  '/api/xray/poll':   { max: 900, windowMs: 60 * 60 * 1000 }, // cheap status checks, one every few seconds
   '/api/xray/search': { max: 10, windowMs: 60 * 60 * 1000 }, // 10/hr
   'default':          { max: 10, windowMs: 60 * 60 * 1000 },
 }

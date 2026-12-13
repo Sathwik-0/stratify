@@ -1,111 +1,62 @@
-// lib/groq/investment-pass.ts
-import { callGroq, TEMPERATURES, TOKEN_BUDGETS, budgetClusters, makeAttribution } from './client'
-import { InvestmentOutputSchema, safeParseWithFallback } from '@/lib/intelligence/schemas'
-import { nowISO } from '@/lib/intelligence'
-import { meetsSourceDiversityMinimum } from '@/lib/intelligence/signals'
-import { logTelemetry } from '@/lib/quality-gate'
-import type { EvidenceRef, StrategicContext } from '@/lib/intelligence/types'
-import type { InvestmentOutput } from '@/lib/intelligence/schemas'
+import { InvestmentOutputSchema, type InvestmentOutput } from '@/lib/intelligence/schemas'
+import { RECOMMENDATION, mapEnum, stripIds, toNumber, toText, toTextList } from '@/lib/intelligence/normalize'
+import type { ThemeStats } from '@/lib/intelligence/evidence'
+import { MODELS, PROVIDER, callJson, record, type CallContext } from './client'
+import { describeZodError } from './ceo-pass'
+import { buildBrief, cleanFigures } from './summary'
 
-export async function generateInvestmentAnalysis(
-  companyName:      string,
-  clusters:         any[],
-  strategicContext: StrategicContext,
-  evidenceRefs:     EvidenceRef[]
-): Promise<(InvestmentOutput & { sourceDiversityMinimumMet: boolean; modelAttribution: any }) | null> {
-  const diversityMet   = meetsSourceDiversityMinimum(evidenceRefs)
-  const budgeted       = budgetClusters(clusters, 180)
-  const clusterSummary = budgeted.map(c => `- ${c.cluster_name}: ${c.summary}`).join('\n')
+const TEMPERATURE = 0.2
+// Founder credibility is fixed at "no data" below: reviews cannot show it.
+const SCORED = ['market_clarity', 'moat_strength', 'scalability', 'retention_confidence'] as const
 
-  const contextBlock = `
-Strategic context (your analysis MUST align — no contradictions):
-- Market score: ${strategicContext.marketScore}/10 · Moat: ${strategicContext.moatScore}/10
-- Growth risk: ${strategicContext.growthRisk} · Revenue impact: ${strategicContext.revenueImpactScore}
-- Strongest advantage: ${strategicContext.strongestAdvantage}
-- Biggest threat: ${strategicContext.biggestThreat}`
-
-  let raw: unknown
-  try {
-    raw = await callGroq(
-      `You are a pre-seed and seed stage investor doing rapid due diligence. You think asymmetrically — bull case and bear case, not balanced summaries. Return ONLY valid JSON. No markdown.`,
-      `Company: ${companyName}
-${contextBlock}
-
-Behavioral signals:
-${clusterSummary}
-
-Source diversity met: ${diversityMet}. ${!diversityMet ? 'Single source — discount conviction accordingly.' : ''}
-
-{
-  "conviction_score": 72,
-  "recommendation": "conditional_yes",
-  "confidence_explanation": "Specific: why this conviction, what evidence, what would change it",
-  "investor_readiness": {
-    "market_clarity":       { "score": 7, "rationale": "one sentence" },
-    "moat_strength":        { "score": 6, "rationale": "one sentence" },
-    "scalability":          { "score": 7, "rationale": "one sentence" },
-    "retention_confidence": { "score": 5, "rationale": "one sentence" },
-    "founder_credibility":  { "score": 0, "rationale": "insufficient data from reviews" }
-  },
-  "bull_case": { "thesis": "...", "key_points": ["...", "..."], "scenario": "..." },
-  "bear_case": { "thesis": "...", "key_points": ["...", "..."], "scenario": "..." }
-}`,
-      TEMPERATURES.investment,
-      TOKEN_BUDGETS.investment,
-      'investment_analysis'
-    )
-  } catch (e: any) {
-    logTelemetry({ eventType: 'pass_failed', passName: 'investment_analysis', latencyMs: 0, error: e.message, timestamp: nowISO() })
-    return null
-  }
-
-  const fallback: InvestmentOutput = {
-    conviction_score:       diversityMet ? 50 : 35,
-    recommendation:         'watchlist',
-    confidence_explanation: 'Insufficient data quality for reliable investment assessment',
-    investor_readiness:     { market_clarity: { score: 5, rationale: 'fallback' }, moat_strength: { score: 5, rationale: 'fallback' }, scalability: { score: 5, rationale: 'fallback' }, retention_confidence: { score: 5, rationale: 'fallback' }, founder_credibility: { score: 0, rationale: 'no data' } },
-    bull_case: { thesis: 'Strong user base if retention improves', key_points: ['Existing scale'], scenario: 'Retention strengthens with product improvements' },
-    bear_case: { thesis: 'Fragile retention leads to collapse', key_points: ['Pricing dependency'], scenario: 'Retention collapses as discounts are reduced' },
-  }
-
-  const { result, valid, errors } = safeParseWithFallback(InvestmentOutputSchema, normalizeInvestmentRaw(raw), 'investment_analysis', fallback)
-  if (!valid) logTelemetry({ eventType: 'zod_validation_failed', passName: 'investment_analysis', latencyMs: 0, error: errors.slice(0, 3).join('; '), timestamp: nowISO() })
-
-  const ir = result.investor_readiness
-  const overallScore = Math.round(
-    (ir.market_clarity.score + ir.moat_strength.score + ir.scalability.score + ir.retention_confidence.score + ir.founder_credibility.score) / 5
-  )
-
+export function normaliseInvestment(raw: Record<string, any>): unknown {
+  const conviction = toNumber(raw.conviction_score, 0, 100)
+  const scenario = (value: any) => ({
+    thesis:     stripIds(toText(value?.thesis)),
+    key_points: toTextList(value?.key_points).map(stripIds),
+    scenario:   stripIds(toText(value?.scenario)),
+  })
   return {
-    ...result,
-    investor_readiness: { ...result.investor_readiness, overall_score: overallScore } as any,
-    sourceDiversityMinimumMet: diversityMet,
-    modelAttribution:          makeAttribution('investment', TEMPERATURES.investment),
+    // "0.62" means 62%.
+    conviction_score:       conviction !== null && conviction > 0 && conviction < 1 ? Math.round(conviction * 100) : conviction,
+    recommendation:         mapEnum(raw.recommendation, RECOMMENDATION, 'watchlist'),
+    confidence_explanation: stripIds(toText(raw.confidence_explanation)),
+    investor_readiness: {
+      ...Object.fromEntries(SCORED.map(key => [key, {
+        score:     toNumber(raw.investor_readiness?.[key]?.score, 0, 10),
+        rationale: stripIds(toText(raw.investor_readiness?.[key]?.rationale)),
+      }])),
+      founder_credibility: { score: 0, rationale: 'Reviews say nothing about the founders' },
+    },
+    bull_case: scenario(raw.bull_case),
+    bear_case: scenario(raw.bear_case),
   }
 }
 
-function normalizeInvestmentRaw(raw: unknown): unknown {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw
-  const normalized: any = { ...(raw as any) }
-  const recommendation = String(normalized.recommendation ?? '').toLowerCase().trim()
-  const recommendationMap: Record<string, InvestmentOutput['recommendation']> = {
-    yes: 'strong_yes',
-    strong: 'strong_yes',
-    strong_yes: 'strong_yes',
-    conditional: 'conditional_yes',
-    conditional_yes: 'conditional_yes',
-    conditional_no: 'watchlist',
-    maybe: 'watchlist',
-    hold: 'watchlist',
-    watch: 'watchlist',
-    watchlist: 'watchlist',
-    no: 'pass',
-    pass: 'pass',
-  }
+/** Returns null when the model's answer is unusable; the report then simply omits this section. */
+export async function generateInvestmentAnalysis(
+  companyName: string, analysis: Record<string, any>, stats: ThemeStats[], ctx: CallContext,
+): Promise<(InvestmentOutput & { sourceDiversityMinimumMet: boolean; modelAttribution: unknown }) | null> {
+  const readinessShape = SCORED.map(k => `"${k}": {"score": integer 0-10, "rationale": string}`).join(', ')
+  const raw = await callJson({
+    pass: 'investment_analysis', temperature: TEMPERATURE, maxTokens: 1700, ctx,
+    system: 'You are a seed investor reading user reviews as one diligence input. Reason only from the evidence given. Return only a JSON object.',
+    user: `${buildBrief(companyName, analysis, stats)}
 
-  if (recommendationMap[recommendation]) {
-    normalized.recommendation = recommendationMap[recommendation]
+This is a single source (app reviews), so keep conviction modest. No outside facts and no T ids inside text. The only percentages allowed are the theme shares above, copied exactly; no targets, forecasts or other figures. Max 28 words per field.
+JSON shape: {"conviction_score": integer 0-100, "recommendation": "strong_yes"|"conditional_yes"|"watchlist"|"pass", "confidence_explanation": string (what would change your mind), "investor_readiness": {${readinessShape}}, "bull_case": {"thesis": string, "key_points": [2 strings], "scenario": string}, "bear_case": {"thesis": string, "key_points": [2 strings], "scenario": string}}`,
+  })
+  const parsed = InvestmentOutputSchema.safeParse(normaliseInvestment(cleanFigures(raw, stats, ctx)))
+  if (!parsed.success) {
+    record(ctx, { eventType: 'zod_validation_failed', passName: 'investment_analysis', latencyMs: 0, error: describeZodError(parsed.error) })
+    return null
   }
-
-  return normalized
+  const readiness = parsed.data.investor_readiness
+  const overall   = Math.round(SCORED.reduce((sum, key) => sum + readiness[key].score, 0) / SCORED.length)
+  return {
+    ...parsed.data,
+    investor_readiness: { ...readiness, overall_score: overall } as typeof readiness,
+    sourceDiversityMinimumMet: false,
+    modelAttribution: { model: MODELS.analysis, provider: PROVIDER, temperature: TEMPERATURE, promptVersion: 'investment-v2-grounded' },
+  }
 }

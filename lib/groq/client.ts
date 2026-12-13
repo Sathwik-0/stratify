@@ -1,133 +1,146 @@
 import OpenAI from 'openai'
-import { repairJSON, classifyError, nowISO } from '@/lib/intelligence'
-import { logTelemetry, estimatePromptTokens } from '@/lib/quality-gate'
+import { repairJSON, classifyError, nowISO, type TelemetryEvent } from '@/lib/intelligence'
+import { logTelemetry } from '@/lib/quality-gate'
+import { sleep } from '@/lib/retry'
 import { MODELS, modelForPass } from './models'
-
-export const groq = new OpenAI({
-  // Keep static builds deterministic; /api/health reports missing runtime env.
-  apiKey:  process.env.GROQ_API_KEY ?? 'missing-groq-key',
-  baseURL: 'https://api.groq.com/openai/v1',
-})
+import { Pacer } from './pacer'
 
 export { MODELS }
 export const PROVIDER = 'groq'
 
-export const PROMPT_VERSIONS = {
-  classify:   'classify-v2',
-  cluster:    'cluster-v2',
-  analysis:   'analysis-v4-evidence',
-  ceo:        'ceo-v1-constrained',
-  delta:      'delta-v1-deterministic',
-  investment: 'investment-v1-investor',
-} as const
+export const groq = new OpenAI({
+  // Keep static builds deterministic; /api/health reports missing runtime env.
+  apiKey:     process.env.GROQ_API_KEY ?? 'missing-groq-key',
+  baseURL:    'https://api.groq.com/openai/v1',
+  maxRetries: 0, // Retries are handled here so they respect the function's time limit.
+  timeout:    60_000,
+})
 
-export const TEMPERATURES = {
-  classify:   0.1,
-  cluster:    0.2,
-  analysis:   0.3,
-  ceo:        0.25,
-  delta:      0.1,
-  investment: 0.2,
-} as const
+export interface CallUsage { pass: string; model: string; promptTokens: number; completionTokens: number; latencyMs: number; waitedMs: number }
 
-export const TOKEN_BUDGETS = {
-  pass1_classify:  1800,
-  pass2_cluster:   2400,
-  pass3_analysis:  4500,
-  ceo_playbook:    2400,
-  delta_analysis:  1800,
-  investment:      2600,
-} as const
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
-
-function isLikelyTruncated(raw: string, finishReason?: string | null): boolean {
-  const trimmed = raw.trim()
-  if (finishReason === 'length') return true
-  if (!trimmed) return false
-
-  const openCurly  = (trimmed.match(/{/g) ?? []).length
-  const closeCurly = (trimmed.match(/}/g) ?? []).length
-  const openSquare = (trimmed.match(/\[/g) ?? []).length
-  const closeSquare = (trimmed.match(/]/g) ?? []).length
-
-  return openCurly !== closeCurly || openSquare !== closeSquare
+/** Carries one job's deadline and accounting through every AI call. */
+export interface CallContext {
+  deadline:  number
+  usage:     CallUsage[]
+  events:    TelemetryEvent[]
+  heartbeat: () => Promise<void>
 }
 
-export async function callGroq(
-  systemPrompt: string,
-  userPrompt:   string,
-  temperature:  number,
-  maxTokens:    number,
-  passName:     string,
-  retries = 3
-): Promise<unknown> {
+/** Not a failure: the work should stop here and resume from its checkpoint after `resumeInMs`. */
+export class PauseError extends Error {
+  readonly resumeInMs: number
+  constructor(resumeInMs: number) {
+    super(`Paused for ${Math.ceil(resumeInMs / 1000)}s to stay within limits`)
+    this.name = 'PauseError'
+    this.resumeInMs = resumeInMs
+  }
+}
+
+export class DailyLimitError extends Error {
+  constructor() {
+    super('Today\'s free AI quota is used up. Please try again tomorrow.')
+    this.name = 'DailyLimitError'
+  }
+}
+
+const MAX_ATTEMPTS     = 4
+const CALL_RESERVE_MS  = 30_000 // Do not start a call with less time than this left.
+const DAILY_WAIT_MS    = 10 * 60_000
+const RETRY_DELAY_MS   = 1_500
+const pacer = new Pacer()
+
+interface CallOptions {
+  system:       string
+  user:         string
+  temperature:  number
+  maxTokens:    number
+  pass:         string
+  json?:        boolean
+  ctx?:         CallContext
+}
+
+export function record(ctx: CallContext | undefined, event: Omit<TelemetryEvent, 'timestamp'>) {
+  const full = { ...event, timestamp: nowISO() }
+  logTelemetry(full)
+  ctx?.events.push(full)
+}
+
+async function waitOrPause(ms: number, ctx?: CallContext) {
+  if (ms <= 0) return
+  if (ctx && Date.now() + ms + CALL_RESERVE_MS > ctx.deadline) throw new PauseError(ms)
+  await ctx?.heartbeat()
+  await sleep(ms)
+}
+
+function retryAfterMs(error: any): number {
+  const header = Number(error?.headers?.get?.('retry-after') ?? error?.headers?.['retry-after'])
+  if (Number.isFinite(header) && header > 0) return header * 1000 + 500
+  return 20_000
+}
+
+export async function callText({ system, user, temperature, maxTokens, pass, json = false, ctx }: CallOptions): Promise<string> {
+  const model = modelForPass(pass)
   const start = Date.now()
+  let waitedMs = 0
 
-  for (let i = 0; i < retries; i++) {
+  for (let attempt = 1; ; attempt++) {
+    const reserved = pacer.estimate(system + user) + maxTokens
+    const pace = pacer.waitMs(model, reserved)
+    await waitOrPause(pace, ctx)
+    waitedMs += pace
+    if (ctx && Date.now() + CALL_RESERVE_MS > ctx.deadline) throw new PauseError(1_000)
+    await ctx?.heartbeat()
+
+    const callStart = Date.now()
     try {
-      const res = await groq.chat.completions.create({
-        model:       modelForPass(passName),
-        reasoning_effort: 'low',
-        messages:    [
-          { role: 'system', content: systemPrompt },
-          {
-            role: 'user',
-            content: i === 0
-              ? userPrompt
-              : `${userPrompt}\n\nPrevious attempt failed validation. Return complete, valid JSON only. Do not truncate. Keep text fields compact.`,
-          },
-        ],
-        temperature: i > 0 ? Math.max(temperature - 0.1, 0.05) : temperature,
-        max_tokens:  maxTokens,
-      })
+      const { data, response } = await groq.chat.completions.create({
+        model, temperature, max_tokens: maxTokens, reasoning_effort: 'low',
+        messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+        ...(json ? { response_format: { type: 'json_object' as const } } : {}),
+      }).withResponse()
+      pacer.observe(model, response.headers)
 
-      const choice = res.choices[0]
-      const raw = choice.message.content || ''
-      if (isLikelyTruncated(raw, choice.finish_reason)) {
-        throw new Error(`truncated_json: model stopped before complete JSON (${choice.finish_reason ?? 'unknown'})`)
+      const choice = data.choices[0]
+      const usage  = {
+        pass, model, waitedMs, latencyMs: Date.now() - callStart,
+        promptTokens: data.usage?.prompt_tokens ?? 0, completionTokens: data.usage?.completion_tokens ?? 0,
       }
+      ctx?.usage.push(usage)
+      if (choice.finish_reason === 'length') throw new Error('truncated: model ran out of output tokens')
+      record(ctx, { eventType: 'pass_complete', passName: pass, latencyMs: Date.now() - start, tokenEstimate: usage.promptTokens + usage.completionTokens })
+      return choice.message.content ?? ''
+    } catch (error: any) {
+      if (error?.headers?.get) pacer.observe(model, error.headers)
+      const { retryClass, reason } = classifyError(error)
+      const isRateLimit = error?.status === 429
+      const wait = isRateLimit ? retryAfterMs(error) : RETRY_DELAY_MS * attempt
 
-      const { parsed, repaired, error } = repairJSON(raw)
-
-      if (repaired) logTelemetry({ eventType: 'json_repaired', passName, latencyMs: Date.now() - start, timestamp: nowISO() })
-      if (!parsed)  throw new Error(`JSON parse failed: ${error ?? 'unknown'}. Raw: ${raw.slice(0, 120)}`)
-
-      logTelemetry({ eventType: 'pass_complete', passName, latencyMs: Date.now() - start, tokenEstimate: estimatePromptTokens([{ systemPrompt, userPrompt }]), timestamp: nowISO() })
-      return parsed
-
-    } catch (e: any) {
-      const { retryClass, reason } = classifyError(e)
-      if (retryClass === 'non_retryable') {
-        logTelemetry({ eventType: 'pass_failed', passName, latencyMs: Date.now() - start, error: reason, timestamp: nowISO() })
-        throw e
+      if (isRateLimit && (wait > DAILY_WAIT_MS || /per day/i.test(error.message ?? ''))) {
+        record(ctx, { eventType: 'pass_failed', passName: pass, latencyMs: Date.now() - start, error: 'daily_limit' })
+        throw new DailyLimitError()
       }
-      if (i < retries - 1) {
-        const waitMs = reason === 'rate_limit' ? 25000 : reason === 'timeout' ? 5000 : 1500
-        console.log(`[${passName}] retry ${i + 1}/${retries} in ${waitMs}ms: ${e.message}`)
-        await sleep(waitMs)
-        continue
+      // Groq reports invalid JSON mode output as a 400; another attempt usually fixes it.
+      const isBadJson = /json_validate_failed|failed to (generate|validate) json/i.test(error?.message ?? '')
+      if ((retryClass === 'non_retryable' && !isRateLimit && !isBadJson) || attempt >= MAX_ATTEMPTS) {
+        record(ctx, { eventType: 'pass_failed', passName: pass, latencyMs: Date.now() - start, error: `${reason}: ${String(error.message).slice(0, 200)}` })
+        throw error
       }
-      logTelemetry({ eventType: 'pass_failed', passName, latencyMs: Date.now() - start, error: e.message, timestamp: nowISO() })
-      throw e
+      console.log(`[${pass}] attempt ${attempt} failed, waiting ${wait}ms: ${String(error.message).slice(0, 160)}`)
+      await waitOrPause(wait, ctx)
+      waitedMs += wait
     }
   }
-  throw new Error(`${passName}: max retries exceeded`)
 }
 
-export function budgetClusters(clusters: any[], budget: number): any[] {
-  const sorted = [...clusters].sort((a, b) => (a.cluster_name ?? '').localeCompare(b.cluster_name ?? ''))
-  let tokenCount = 0
-  const result: any[] = []
-  for (const c of sorted) {
-    const tokens = estimatePromptTokens([c])
-    if (tokenCount + tokens > budget) break
-    result.push(c)
-    tokenCount += tokens
+export async function callJson(options: CallOptions): Promise<Record<string, unknown>> {
+  const PARSE_ATTEMPTS = 2
+  for (let attempt = 1; ; attempt++) {
+    const raw = await callText({ ...options, json: true })
+    const { parsed, repaired, error } = repairJSON(raw)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      if (repaired) record(options.ctx, { eventType: 'json_repaired', passName: options.pass, latencyMs: 0 })
+      return parsed as Record<string, unknown>
+    }
+    if (attempt >= PARSE_ATTEMPTS) throw new Error(`${options.pass}: model did not return a JSON object (${error ?? 'wrong shape'})`)
   }
-  return result.length > 0 ? result
-    : [...clusters].sort((a, b) => (b.percentage ?? 0) - (a.percentage ?? 0)).slice(0, 4)
-}
-
-export function makeAttribution(pass: keyof typeof PROMPT_VERSIONS, temperature: number) {
-  return { model: MODELS.analysis, provider: PROVIDER, temperature, promptVersion: PROMPT_VERSIONS[pass] }
 }

@@ -7,9 +7,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import {
-  ConfidenceLevel,
-  ConfidenceExplanation,
-  SeverityLevel,
+  type ConfidenceLevel,
+  type ConfidenceExplanation,
+  type SeverityLevel,
   SOURCE_RELIABILITY,
   SOURCE_FRESHNESS_WINDOWS,
   scoreToLevel,
@@ -137,6 +137,8 @@ export function runQualityGate(output: object): { pass: boolean; violations: str
 }
 
 // ── Confidence scoring (Doc 4 + Doc 5 + Doc 7) ────────────────────────────────
+const SINGLE_SOURCE_CEILING = 74
+
 export function calculateConfidence({
   reviewCount,
   sourceCount,
@@ -191,7 +193,9 @@ export function calculateConfidence({
   const groundingScore = fullyGrounded === false ? -12 : fullyGrounded === true ? 8 : 0
   score += groundingScore; breakdown.evidence_grounding = groundingScore
 
-  const final = Math.min(Math.max(score, 10), 95)
+  // One source can never count as "verified", however many reviews it has.
+  const ceiling = sourceCount > 1 ? 95 : SINGLE_SOURCE_CEILING
+  const final = Math.min(Math.max(score, 10), ceiling)
   breakdown.total = final
 
   // freshnessScore for ConfidenceExplanation (Doc 5 formula)

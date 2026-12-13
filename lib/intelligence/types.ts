@@ -81,6 +81,10 @@ export interface EvidenceRef {
   url?:            string
   extractedClaim:  string
   timestamp?:      string
+  // Set when extractedClaim is the word-for-word text of a stored review (raw_data.id).
+  reviewId?:       string
+  rating?:         number | null
+  theme?:          string
 }
 
 export interface CompressedEvidence {
@@ -375,6 +379,8 @@ export function classifyError(error: any): { retryClass: RetryClass; reason: str
   const status = error?.status ?? 0
   if (status === 429 || msg.includes('rate_limit') || msg.includes('rate limit'))
     return { retryClass: 'retryable', reason: 'rate_limit' }
+  if ([400, 401, 403, 404, 413].includes(status))
+    return { retryClass: 'non_retryable', reason: `http_${status}` }
   if (msg.includes('timeout') || msg.includes('timed out') || status === 503 || status === 502)
     return { retryClass: 'retryable', reason: 'timeout' }
   if (msg.includes('malformed') || msg.includes('insufficient data') || msg.includes('schema mismatch'))

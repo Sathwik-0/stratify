@@ -1,7 +1,7 @@
 // lib/groq/compare.ts
 // Compare two companies for investor due diligence.
 // Fixed: Zod validation on output (was completely absent before).
-import { callGroq, TEMPERATURES, TOKEN_BUDGETS } from './client'
+import { callJson } from './client'
 import { safeParseWithFallback, CompareOutputSchema, COMPARE_FALLBACK, type CompareOutput } from '../intelligence/schemas'
 
 export async function compareCompanies(
@@ -37,13 +37,9 @@ ${companyB}:
 
 Return the JSON comparison now.`
 
-  const raw = await callGroq(
-    systemPrompt,
-    userPrompt,
-    TEMPERATURES.analysis,
-    TOKEN_BUDGETS.pass3_analysis,
-    'compare'
-  )
+  const raw = await callJson({
+    pass: 'compare', system: systemPrompt, user: userPrompt, temperature: 0.3, maxTokens: 1500,
+  })
 
   return safeParseWithFallback(CompareOutputSchema, raw, 'compare', COMPARE_FALLBACK)
 }

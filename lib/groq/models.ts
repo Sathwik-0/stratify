@@ -5,6 +5,7 @@ export const MODELS = {
   analysis: process.env.GROQ_MODEL_ANALYSIS || 'openai/gpt-oss-120b',
 } as const
 
+/** Tagging hundreds of reviews is easy but bulky, so it runs on the small model's own quota. */
 export function modelForPass(passName: string): string {
-  return passName === 'pass1_classify' ? MODELS.classify : MODELS.analysis
+  return passName === 'label_reviews' ? MODELS.classify : MODELS.analysis
 }

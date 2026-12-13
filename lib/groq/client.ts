@@ -47,6 +47,7 @@ const MAX_ATTEMPTS     = 4
 const CALL_RESERVE_MS  = 30_000 // Do not start a call with less time than this left.
 const DAILY_WAIT_MS    = 10 * 60_000
 const RETRY_DELAY_MS   = 1_500
+const MAX_INLINE_WAIT_MS = 75_000 // Must stay below the job lease, or another worker takes over mid-wait.
 const pacer = new Pacer()
 
 interface CallOptions {
@@ -67,7 +68,7 @@ export function record(ctx: CallContext | undefined, event: Omit<TelemetryEvent,
 
 async function waitOrPause(ms: number, ctx?: CallContext) {
   if (ms <= 0) return
-  if (ctx && Date.now() + ms + CALL_RESERVE_MS > ctx.deadline) throw new PauseError(ms)
+  if (ctx && (ms > MAX_INLINE_WAIT_MS || Date.now() + ms + CALL_RESERVE_MS > ctx.deadline)) throw new PauseError(ms)
   await ctx?.heartbeat()
   await sleep(ms)
 }

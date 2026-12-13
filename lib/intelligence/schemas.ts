@@ -226,14 +226,3 @@ export const CompareOutputSchema = z.object({
 })
 
 export type CompareOutput = z.infer<typeof CompareOutputSchema>
-
-const COMPARE_FALLBACK: CompareOutput = {
-  winner:            'Insufficient data',
-  verdict:           'Analysis could not be completed with available data.',
-  key_differences:   ['Insufficient data for comparison'],
-  strategic_insight: 'Retry with more complete company data.',
-  moat_comparison:   'Unable to assess.',
-  risk_comparison:   'Unable to assess.',
-}
-
-export { COMPARE_FALLBACK }

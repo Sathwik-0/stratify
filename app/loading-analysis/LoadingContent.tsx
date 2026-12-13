@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import QueuedPanel from './QueuedPanel'
 
 const POLL_INTERVAL_MS = 5000
 const MAX_MISSED_POLLS = 12 // about a minute of no answer before we say so
@@ -50,6 +51,7 @@ function FailurePanel({ failure, slug }: { failure: Failure; slug: string }) {
       const data = await res.json()
       if (data.cached) { router.push(`/xray/${slug}`); return }
       if (data.jobId)  { window.location.assign(`/loading-analysis?jobId=${data.jobId}&slug=${slug}`); return }
+      if (data.queued) { window.location.assign(`/loading-analysis?slug=${slug}`); return }
       setRetryError(data.error ?? 'Could not start again. Please try later.')
     } catch {
       setRetryError('Could not reach the server. Check your connection and try again.')
@@ -130,6 +132,7 @@ export default function LoadingContent() {
         if (data.status === 'failed') { setFailure(data); return }
         if (res.status === 404)       { setFailure({ errorCode: 'job_not_found', error: 'It may have expired. Please start it again.' }); return }
         if (!res.ok) throw new Error(data.error)
+        if (data.status === 'queued') { router.replace(`/loading-analysis?slug=${slug}`); return }
 
         missed = 0
         setIsOffline(false)
@@ -150,8 +153,9 @@ export default function LoadingContent() {
     return () => { stopped = true; clearTimeout(timer) }
   }, [jobId, slug, router])
 
-  if (!jobId)  return <FailurePanel failure={{ errorCode: 'job_not_found', error: 'This link is missing its analysis. Search for the app again.' }} slug={slug} />
   if (failure) return <FailurePanel failure={failure} slug={slug} />
+  if (!jobId && slug) return <QueuedPanel slug={slug} onFailure={setFailure} />
+  if (!jobId)  return <FailurePanel failure={{ errorCode: 'job_not_found', error: 'This link is missing its analysis. Search for the app again.' }} slug={slug} />
 
   const activeStep = STATUS_TO_STEP[progress.status] ?? 0
   return (

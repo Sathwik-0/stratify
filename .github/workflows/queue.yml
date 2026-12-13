@@ -1,0 +1,22 @@
+# Wakes the report queue every hour. Vercel's free plan only runs scheduled jobs once a day.
+# Needs one repository secret, DEBUG_SECRET, matching the value set in Vercel.
+name: Report queue
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Wake the queue
+        env:
+          DEBUG_SECRET: ${{ secrets.DEBUG_SECRET }}
+        run: |
+          if [ -z "$DEBUG_SECRET" ]; then echo "DEBUG_SECRET is not set"; exit 1; fi
+          curl --fail --silent --show-error --retry 3 -X POST -H "Authorization: Bearer $DEBUG_SECRET" https://stratify-v11.vercel.app/api/queue

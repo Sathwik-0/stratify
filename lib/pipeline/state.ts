@@ -7,8 +7,8 @@ import type { ScrapeSnapshot, StoredReview } from '@/lib/reviews/types'
 
 export const JOB_PIPELINE  = 'v5-grounded'
 export const ACTIVE_STATUSES = ['pending', 'scraping', 'scraped', 'classifying', 'analyzing']
-/** A job older than this is abandoned: the visitor has left or something is badly wrong. */
-export const JOB_MAX_AGE_MS = 30 * 60_000
+/** Jobs can wait hours for AI quota and resume. One older than this is badly wrong. */
+export const JOB_MAX_AGE_MS = 48 * 60 * 60_000
 const LEASE_MS = 120_000
 
 export interface Lease { id: string; until: number }
@@ -20,6 +20,9 @@ export interface JobState {
   lease?:        Lease
   /** Do not resume before this time (waiting for AI quota to refill). */
   notBefore?:    number
+  /** Stopped because the daily AI quota ran out. The queue restarts it. */
+  quotaPaused?:  boolean
+  source?:       string
   reviews?:      StoredReview[]
   snapshot?:     ScrapeSnapshot
   themes?:       Theme[]
@@ -45,8 +48,8 @@ export interface JobRow {
   companies:     { id: string; slug: string; name: string; category: string | null; app_id_android: string | null }
 }
 
-export const newJobState = (correlationId: string): JobState =>
-  ({ correlationId, pipeline: JOB_PIPELINE, usage: [], events: [] })
+export const newJobState = (correlationId: string, source?: string): JobState =>
+  ({ correlationId, source, pipeline: JOB_PIPELINE, usage: [], events: [] })
 
 export async function loadJob(jobId: string): Promise<JobRow | null> {
   const { data, error } = await supabaseAdmin.from('jobs').select('*, companies(*)').eq('id', jobId).maybeSingle()
@@ -65,7 +68,7 @@ export function isRunnable(job: JobRow, now = Date.now()): boolean {
  */
 export async function claimJob(job: JobRow): Promise<JobState | null> {
   const previous = job.metadata?.lease?.id
-  const state: JobState = { ...job.metadata, notBefore: undefined, lease: { id: randomUUID(), until: Date.now() + LEASE_MS } }
+  const state: JobState = { ...job.metadata, notBefore: undefined, quotaPaused: undefined, lease: { id: randomUUID(), until: Date.now() + LEASE_MS } }
   const query = supabaseAdmin.from('jobs').update({ metadata: state }).eq('id', job.id).in('status', ACTIVE_STATUSES)
   const { data, error } = await (previous
     ? query.eq('metadata->lease->>id', previous)

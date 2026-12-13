@@ -51,6 +51,7 @@ export default function ExplorePage() {
       const data = await res.json()
       if (data.cached) { router.push(`/xray/${slug}`); return }
       if (data.jobId)  { router.push(`/loading-analysis?jobId=${data.jobId}&slug=${slug}`); return }
+      if (data.queued) { router.push(`/loading-analysis?slug=${slug}`); return }
     } catch { /* noop */ }
     setAnalyzing(null)
   }
@@ -94,6 +95,7 @@ export default function ExplorePage() {
 
       if (aData.cached) { router.push(`/xray/${sData.company.slug}`); return }
       if (aData.jobId)  { router.push(`/loading-analysis?jobId=${aData.jobId}&slug=${sData.company.slug}`); return }
+      if (aData.queued) { router.push(`/loading-analysis?slug=${sData.company.slug}`); return }
       setSearchMsg(aData.error ?? 'Could not start the analysis. Try again.')
       setSearchOk(false)
     } catch {

@@ -1,82 +1,65 @@
-// app/api/xray/search/route.ts
-// Replaced Apify search with google-play-scraper (free, no API key needed).
-// Returns clean 404 if app not found — no fake fallback IDs.
 export const runtime = 'nodejs'
 
-import { NextRequest } from 'next/server'
+import { type NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { searchApp } from '@/lib/scraper'
 import { getXrayFreshness } from '@/lib/xray-cache'
+import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
+
+const MAX_NAME_CHARS = 80
 
 export async function POST(req: NextRequest) {
   try {
-    const { companyName } = await req.json()
-    if (!companyName?.trim()) {
-      return Response.json({ error: 'Company name required' }, { status: 400 })
-    }
+    const { companyName } = await req.json().catch(() => ({}))
+    const name = typeof companyName === 'string' ? companyName.trim().slice(0, MAX_NAME_CHARS) : ''
+    if (!name) return Response.json({ error: 'Company name required' }, { status: 400 })
 
-    const name = companyName.trim()
     const slug = name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '')
+    const existing = slug ? await findCompany('slug', slug) : null
+    if (existing) return Response.json(await describeExisting(existing))
 
-    // 1. Check if already in DB
-    const { data: existing } = await supabaseAdmin
-      .from('companies')
-      .select('*')
-      .eq('slug', slug)
-      .single()
+    const { allowed, limit } = await checkRateLimit(req, '/api/xray/search')
+    if (!allowed) return rateLimitResponse(limit)
 
-    if (existing) {
-      const { data: cached } = await supabaseAdmin
-        .from('xray_results')
-        .select('id, created_at, generated_at')
-        .eq('company_id', existing.id)
-        .single()
-
-      return Response.json({
-        found: true,
-        company: existing,
-        isNew: false,
-        existingAnalysis: !!cached,
-        analyzedAt: cached ? getXrayFreshness(cached).analyzedAt : null,
-        freshness: cached ? getXrayFreshness(cached) : null,
-      })
+    let app
+    try {
+      app = await searchApp(name)
+    } catch (error) {
+      console.error('[search] Google Play:', error)
+      return Response.json({ error: 'Google Play is not responding. Please try again in a minute.' }, { status: 502 })
     }
-
-    // 2. Search Play Store using google-play-scraper (free, no API key)
-    const appInfo = await searchApp(name)
-
-    const appId     = appInfo?.appId ?? null
-    const foundName = appInfo?.title ?? name
-
-    // 3. No fake fallback IDs — if not found, return clean 404
-    if (!appId) {
+    if (!app) {
       return Response.json({
-        found: false,
-        error: `Could not find "${name}" on Google Play Store. Try the exact app name.`,
-        isNew: false,
+        found: false, isNew: false,
+        error: `Could not find "${name}" on Google Play. Try the exact app name.`,
       }, { status: 404 })
     }
 
-    // 4. Insert new company into DB
-    const { data: newCompany, error } = await supabaseAdmin
-      .from('companies')
-      .insert({
-        slug,
-        name:           foundName,
-        category:       'Consumer App',
-        app_id_android: appId,
-        description:    `${foundName} - added via user search`,
-        is_custom:      true,
-      })
-      .select()
-      .single()
+    // "big basket" and "bigbasket" are the same app: reuse it rather than adding a twin.
+    const sameApp = await findCompany('app_id_android', app.appId)
+    if (sameApp) return Response.json(await describeExisting(sameApp))
 
-    if (error) throw error
-
-    return Response.json({ found: true, company: newCompany, isNew: true })
-
-  } catch (err: any) {
-    console.error('[search] error:', err)
+    const { data: company, error } = await supabaseAdmin.from('companies').insert({
+      slug: slug || app.appId.replace(/\./g, '-').toLowerCase(), name: app.title, category: app.category ?? 'Consumer App',
+      app_id_android: app.appId, description: `${app.title} - added via user search`, is_custom: true,
+    }).select().single()
+    if (error) throw new Error(error.message)
+    return Response.json({ found: true, company, isNew: true })
+  } catch (error) {
+    console.error('[search]', error)
     return Response.json({ error: 'Search failed' }, { status: 500 })
   }
+}
+
+async function findCompany(column: 'slug' | 'app_id_android', value: string) {
+  const { data, error } = await supabaseAdmin.from('companies').select('*').eq(column, value).limit(1)
+  if (error) throw new Error(error.message)
+  return data?.[0] ?? null
+}
+
+async function describeExisting(company: { id: string }) {
+  const { data: cached } = await supabaseAdmin
+    .from('xray_results').select('id, created_at, generated_at').eq('company_id', company.id).maybeSingle()
+  const freshness = cached ? getXrayFreshness(cached) : null
+  return { found: true, company, isNew: false, existingAnalysis: !!cached, analyzedAt: freshness?.analyzedAt ?? null, freshness }
 }

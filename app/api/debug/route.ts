@@ -2,6 +2,7 @@
 export const runtime = 'nodejs'
 import { NextRequest } from 'next/server'
 import { MODELS } from '@/lib/groq/models'
+import { JOB_PIPELINE } from '@/lib/pipeline/state'
 
 export async function GET(req: NextRequest) {
   const secret  = process.env.DEBUG_SECRET
@@ -30,27 +31,12 @@ export async function GET(req: NextRequest) {
   return Response.json({
     allSet,
     checks,
-    scraper: {
-      provider:    'google-play-scraper',
-      version:     '10.1.4',
-      apifyMode:   false,
-      architecture: 'provider-registry',
-      note:        'Free scraping — no API key or credits required',
-    },
+    scraper: { provider: 'google-play-scraper' },
     groq: {
       models: MODELS,
       baseURL:  'https://api.groq.com/openai/v1',
       provider: 'groq via openai SDK',
     },
-    providers: {
-      active:  ['google_play'],
-      planned: ['app_store', 'reddit', 'hacker_news', 'news_api', 'glassdoor'],
-    },
-    pipeline: {
-      version:          'v4-intelligence',
-      correlationIds:   true,
-      structuredErrors: true,
-      after_api:        true,
-    },
+    pipeline: { version: JOB_PIPELINE },
   }, { status: allSet ? 200 : 500 })
 }

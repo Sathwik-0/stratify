@@ -66,12 +66,16 @@ export async function POST(req: NextRequest) {
       compB.name, xrayB as Record<string, unknown>
     )
 
+    if (!valid) {
+      // Never show or cache a stand-in verdict.
+      console.error('[compare] unusable model output:', validationErrors)
+      return Response.json({ error: 'We could not produce a reliable comparison this time. Please try again.' }, { status: 502 })
+    }
+
     const result = {
       companyA:         { company: compA, xray: normalizeXrayResult(xrayA) },
       companyB:         { company: compB, xray: normalizeXrayResult(xrayB) },
       comparison,
-      zodValid:         valid,
-      validationErrors: valid ? undefined : validationErrors,
       source:           'fresh',
       rateLimit:        { bypassed: !!bypassed, bypassReason },
     }
@@ -92,7 +96,7 @@ export async function POST(req: NextRequest) {
     const message = err instanceof Error ? err.message : 'Unknown error'
     console.error('[/api/compare] Unhandled error:', message)
     return Response.json(
-      { error: 'Comparison failed. Please try again.', detail: message },
+      { error: 'Comparison failed. Please try again.' },
       { status: 500 }
     )
   }

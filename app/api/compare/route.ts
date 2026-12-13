@@ -1,9 +1,7 @@
-// app/api/compare/route.ts
-// Fixed: full try/catch, Zod-validated compareCompanies output,
-// no more bare crashes on Groq failure.
 import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { compareCompanies } from '@/lib/groq'
+import { compareCompanies, type ComparableApp } from '@/lib/groq'
+import { JOB_PIPELINE } from '@/lib/pipeline/state'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { normalizeXrayResult } from '@/lib/xray-normalize'
 
@@ -60,15 +58,24 @@ export async function POST(req: NextRequest) {
       }, { status: 422 })
     }
 
-    // Run AI comparison — now returns { result, valid, errors }
-    const { result: comparison, valid, errors: validationErrors } = await compareCompanies(
-      compA.name, xrayA as Record<string, unknown>,
-      compB.name, xrayB as Record<string, unknown>
-    )
+    // Reports made before quotes were linked to reviews cannot support an honest comparison.
+    const outdated = [{ comp: compA, xray: xrayA }, { comp: compB, xray: xrayB }].filter(x => x.xray.pipeline_version !== JOB_PIPELINE)
+    if (outdated.length) {
+      const names = outdated.map(x => x.comp.name).join(' and ')
+      return Response.json({ error: `${names}: this report is from an older version and needs a refresh before it can be compared.` }, { status: 409 })
+    }
 
-    if (!valid) {
-      // Never show or cache a stand-in verdict.
-      console.error('[compare] unusable model output:', validationErrors)
+    const { data: clusters, error: clusterError } = await supabaseAdmin.from('clusters')
+      .select('company_id, cluster_name, percentage, summary').in('company_id', [compA.id, compB.id])
+    if (clusterError) throw new Error(clusterError.message)
+    const toComparable = (comp: any, xray: any): ComparableApp => ({
+      name: comp.name, insight: xray.one_line_insight, reviewCount: xray.review_count,
+      themes: (clusters ?? []).filter(c => c.company_id === comp.id)
+        .map(c => ({ name: c.cluster_name, percentage: Number(c.percentage), summary: c.summary })),
+    })
+
+    const comparison = await compareCompanies(toComparable(compA, xrayA), toComparable(compB, xrayB))
+    if (!comparison) {
       return Response.json({ error: 'We could not produce a reliable comparison this time. Please try again.' }, { status: 502 })
     }
 

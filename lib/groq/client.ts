@@ -1,6 +1,7 @@
 import OpenAI from 'openai'
 import { repairJSON, classifyError, nowISO } from '@/lib/intelligence'
 import { logTelemetry, estimatePromptTokens } from '@/lib/quality-gate'
+import { MODELS, modelForPass } from './models'
 
 export const groq = new OpenAI({
   // Keep static builds deterministic; /api/health reports missing runtime env.
@@ -8,7 +9,7 @@ export const groq = new OpenAI({
   baseURL: 'https://api.groq.com/openai/v1',
 })
 
-export const MODEL    = 'llama-3.1-8b-instant'
+export { MODELS }
 export const PROVIDER = 'groq'
 
 export const PROMPT_VERSIONS = {
@@ -65,7 +66,8 @@ export async function callGroq(
   for (let i = 0; i < retries; i++) {
     try {
       const res = await groq.chat.completions.create({
-        model:       MODEL,
+        model:       modelForPass(passName),
+        reasoning_effort: 'low',
         messages:    [
           { role: 'system', content: systemPrompt },
           {
@@ -127,5 +129,5 @@ export function budgetClusters(clusters: any[], budget: number): any[] {
 }
 
 export function makeAttribution(pass: keyof typeof PROMPT_VERSIONS, temperature: number) {
-  return { model: MODEL, provider: PROVIDER, temperature, promptVersion: PROMPT_VERSIONS[pass] }
+  return { model: MODELS.analysis, provider: PROVIDER, temperature, promptVersion: PROMPT_VERSIONS[pass] }
 }

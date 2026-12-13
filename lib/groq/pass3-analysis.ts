@@ -1,5 +1,5 @@
 // lib/groq/pass3-analysis.ts
-import { callGroq, TEMPERATURES, TOKEN_BUDGETS, budgetClusters, makeAttribution } from './client'
+import { callGroq, TEMPERATURES, TOKEN_BUDGETS, budgetClusters, MODELS } from './client'
 import { Pass3OutputSchema, safeParseWithFallback } from '@/lib/intelligence/schemas'
 import { runQualityGate, scoreStructuralQuality } from '@/lib/quality-gate'
 import { nowISO, SCHEMA_VERSION } from '@/lib/intelligence'
@@ -132,7 +132,7 @@ Return compact investor-grade JSON. Keep each field under 30 words. Be specific 
     _meta: {
       schemaVersion:   SCHEMA_VERSION,
       promptVersion:   'analysis-v4-evidence',
-      model:           'llama-3.1-8b-instant',
+      model:           MODELS.analysis,
       provider:        'groq',
       temperature:     TEMPERATURES.analysis,
       generatedAt:     nowISO(),

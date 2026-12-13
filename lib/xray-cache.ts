@@ -1,3 +1,5 @@
+import { parseDbTimestamp } from './time'
+
 export type RefreshPolicy = 'standard' | 'premium' | 'force'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -28,7 +30,7 @@ export function getXrayFreshness(
   now = Date.now()
 ) {
   const analyzedAt = getXrayAnalyzedAt(result)
-  const analyzedAtMs = analyzedAt ? new Date(analyzedAt).getTime() : Number.NaN
+  const analyzedAtMs = parseDbTimestamp(analyzedAt)
   const ageMs = Number.isFinite(analyzedAtMs) ? Math.max(0, now - analyzedAtMs) : null
   const maxAgeMs = getRefreshWindowMs(policy)
   const isForceRefresh = policy === 'force'

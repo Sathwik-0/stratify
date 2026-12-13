@@ -13,7 +13,7 @@ Stratify is an investor-grade Google Play intelligence MVP. It scrapes public Pl
 - Next.js 16 App Router
 - React 19
 - Supabase database and realtime job state
-- Groq `llama-3.1-8b-instant`
+- Groq `openai/gpt-oss-20b` (classification) and `openai/gpt-oss-120b` (analysis)
 - `google-play-scraper`
 - TypeScript, ESLint, Tailwind CSS
 

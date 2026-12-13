@@ -5,6 +5,8 @@ export const runtime = 'nodejs'
 
 import { NextRequest }  from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { parseDbTimestamp } from '@/lib/time'
+import { MODELS } from '@/lib/groq/models'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import {
   classifySignals, clusterSignals, analyzeWithFramework,
@@ -137,7 +139,7 @@ export async function POST(req: NextRequest) {
 
     // ── Still scraping — start route's after() is running ────────────────────
     if (job.status === 'scraping' || job.status === 'pending') {
-      const age = Date.now() - new Date(job.created_at).getTime()
+      const age = Date.now() - parseDbTimestamp(job.created_at)
 
       // Extended timeout: scraper needs up to 90s + buffer
       if (age > 5 * 60 * 1000) {
@@ -388,7 +390,7 @@ export async function POST(req: NextRequest) {
           pipeline_version:         PIPELINE_VERSION,
           prompt_version:           PROMPT_VERSION,
           schema_version:           SCHEMA_VERSION,
-          generated_by:             { model:'llama-3.1-8b-instant', provider: 'groq', temperature: 0.3, promptVersion: PROMPT_VERSION },
+          generated_by:             { model: MODELS.analysis, provider: 'groq', temperature: 0.3, promptVersion: PROMPT_VERSION },
           retrieval_context_hash:   retrievalHash,
           prompt_input_hash:        promptHash,
           signal_canonical_ids:     signalCanonicalIds,

@@ -1,6 +1,7 @@
 // app/api/debug/route.ts — secured, no Apify, shows provider registry + Groq status
 export const runtime = 'nodejs'
 import { NextRequest } from 'next/server'
+import { MODELS } from '@/lib/groq/models'
 
 export async function GET(req: NextRequest) {
   const secret  = process.env.DEBUG_SECRET
@@ -37,7 +38,7 @@ export async function GET(req: NextRequest) {
       note:        'Free scraping — no API key or credits required',
     },
     groq: {
-      model: 'llama-3.1-8b-instant',
+      models: MODELS,
       baseURL:  'https://api.groq.com/openai/v1',
       provider: 'groq via openai SDK',
     },

@@ -46,3 +46,7 @@ Desktop.ini
 !.vscode/settings.json
 
 .vercel
+
+# Private planning docs (this repo is public)
+SPEC.md
+CLAUDE.md

@@ -62,19 +62,19 @@ function InsufficientDataBlock({ sectionName }: { sectionName: string }) {
   return (
     <div style={{ background: 'rgba(149,165,166,0.08)', border: '1px dashed rgba(149,165,166,0.35)', borderRadius: 4, padding: '20px 24px', marginTop: 8 }}>
       <div style={{ fontSize: 11, fontFamily: 'DM Mono', color: '#95A5A6', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.8px' }}>
-        Analysis unavailable
+        Not enough evidence
       </div>
       <p style={{ fontSize: 13, color: '#95A5A6', margin: 0 }}>
-        Insufficient signals for {sectionName} — additional data sources needed for reliable analysis.
+        The reviews do not say enough about {sectionName.toLowerCase()} for us to make a claim here.
       </p>
     </div>
   )
 }
 
 // ── Section block with confidence badge and collapse (Doc 7 #22) ──────────────
-function SectionBlock({ num, label, dotColor, confidenceLevel, confidenceExplanation, children }: any) {
+function SectionBlock({ num, label, dotColor, section, confidenceLevel, confidenceExplanation, children }: any) {
   const [expanded, setExpanded] = useState(true)
-  const isInsufficient = confidenceLevel === 'insufficient_data'
+  const isInsufficient = section?.insufficient_evidence || confidenceLevel === 'insufficient_data'
   return (
     <div style={{ borderBottom: '1px solid var(--border)', padding: '40px 0' }}>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: expanded ? 24 : 0, cursor: 'pointer' }} onClick={() => setExpanded(e => !e)}>
@@ -129,33 +129,54 @@ function SoWhat({ founder, investor, employee }: any) {
   )
 }
 
-function EvidencePill({ section }: { section: any }) {
-  const [expanded, setExpanded] = useState(false)
-  const refs = section?.evidence_refs ?? []
-  const text = section?.evidence
-  if (!text && refs.length === 0) return null
+function Stars({ rating }: { rating?: number | null }) {
+  if (!rating) return null
   return (
-    <div style={{ marginTop: 14 }}>
-      <button
-        onClick={() => setExpanded(e => !e)}
-        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'rgba(232,68,31,0.07)', border: '1px solid rgba(232,68,31,0.2)', padding: '4px 12px', borderRadius: 2, cursor: 'pointer' }}
-      >
-        <div style={{ width: 4, height: 4, borderRadius: '50%', background: 'var(--red)' }} />
-        <span style={{ fontSize: 11, color: 'var(--red)', fontFamily: 'DM Mono' }}>
-          Evidence: {text} {refs.length > 0 && `(${refs.length} ref${refs.length > 1 ? 's' : ''})`}
-        </span>
-      </button>
-      {expanded && refs.length > 0 && (
-        <div style={{ marginTop: 8, paddingLeft: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {refs.slice(0, 5).map((ref: any, i: number) => (
-            <div key={i} style={{ fontSize: 11, fontFamily: 'DM Mono', color: 'var(--muted)', display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-              <span style={{ background: 'rgba(232,68,31,0.1)', padding: '2px 6px', borderRadius: 2, whiteSpace: 'nowrap' }}>
-                {ref.sourceType?.replace(/_/g, ' ')}
-              </span>
-              <span>{ref.extractedClaim} ({Math.round((ref.confidence ?? 0.65) * 100)}% conf)</span>
-            </div>
-          ))}
-        </div>
+    <span aria-label={`${rating} out of 5 stars`} style={{ color: '#B9770E', letterSpacing: 1 }}>
+      {'★'.repeat(rating)}<span style={{ opacity: 0.3 }}>{'★'.repeat(5 - rating)}</span>
+    </span>
+  )
+}
+
+const formatReviewDate = (value?: string) => {
+  const date = value ? new Date(value) : null
+  return date && !Number.isNaN(date.getTime())
+    ? date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : null
+}
+
+// Only word-for-word stored reviews (reviewId) are shown as quotes.
+const realQuotes = (section: any) => (section?.evidence_refs ?? []).filter((ref: any) => ref.reviewId)
+
+const QUOTES_VISIBLE = 2
+const EVIDENCE_SECTIONS = ['money_engine', 'retention_architecture', 'moat_analysis', 'demand_quality', 'failure_surface', 'strategic_opportunity']
+
+function Evidence({ section }: { section: any }) {
+  const [expanded, setExpanded] = useState(false)
+  const quotes = realQuotes(section)
+  if (quotes.length === 0) return null
+  const visible = expanded ? quotes : quotes.slice(0, QUOTES_VISIBLE)
+  return (
+    <div style={{ marginTop: 20 }}>
+      <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 10, lineHeight: 1.6 }}>
+        <strong style={{ color: 'var(--charcoal)' }}>What users say.</strong> {section.evidence}
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {visible.map((ref: any) => (
+          <figure key={ref.reviewId} style={{ margin: 0, padding: '12px 16px', background: 'rgba(8,3,3,0.025)', border: '1px solid var(--border)', borderRadius: 4 }}>
+            <blockquote style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: 'var(--charcoal)', overflowWrap: 'anywhere' }}>{ref.extractedClaim}</blockquote>
+            <figcaption style={{ marginTop: 6, fontSize: 11, color: 'var(--muted)', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <Stars rating={ref.rating} />
+              {formatReviewDate(ref.timestamp) && <span>{formatReviewDate(ref.timestamp)}</span>}
+              {ref.theme && <span>{ref.theme}</span>}
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+      {quotes.length > QUOTES_VISIBLE && (
+        <button onClick={() => setExpanded(e => !e)} aria-expanded={expanded}
+          style={{ marginTop: 10, background: 'none', border: 'none', padding: '6px 0', cursor: 'pointer', fontSize: 13, fontWeight: 600, color: 'var(--red)', fontFamily: 'DM Sans' }}>
+          {expanded ? 'Show fewer' : `Show all ${quotes.length} reviews`}
+        </button>
       )}
     </div>
   )
@@ -394,7 +415,6 @@ function InvestmentSection({ investment }: { investment: any }) {
               'Moat Strength':        investment.investorReadiness.moatStrength,
               'Scalability':          investment.investorReadiness.scalability,
               'Retention Confidence': investment.investorReadiness.retentionConfidence,
-              'Founder Credibility':  investment.investorReadiness.founderCredibility,
             }).map(([label, dim]: [string, any]) => dim && (
               <div key={label}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
@@ -436,18 +456,32 @@ export default function XRayPage() {
   const slug   = params.slug as string
   const [data, setData]     = useState<XRayData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [missing, setMissing] = useState(false)
+  const [loadError, setLoadError] = useState(false)
 
   useEffect(() => {
     fetch(`/api/xray/result?slug=${slug}`)
       .then(r => r.json())
       .then(d => {
-        if (d.result) { setData(d) } else { router.push(`/?analyze=${slug}`) }
+        if (d.result) { setData(d) } else { setMissing(true) }
         setLoading(false)
       })
-  }, [slug, router])
+      .catch(() => { setLoadError(true); setLoading(false) })
+  }, [slug])
 
   if (loading)       return <main style={{ background: 'var(--cream)', minHeight: '100vh' }}><Nav /><Skeleton /></main>
-  if (!data?.result) return null
+  if (missing || loadError || !data?.result) return (
+    <main style={{ background: 'var(--cream)', minHeight: '100vh' }}>
+      <Nav />
+      <div style={{ maxWidth: 600, margin: '72px auto', padding: '0 24px' }}>
+        <h1 style={{ fontFamily: 'Fraunces', fontSize: 28, marginBottom: 12 }}>{loadError ? 'We could not load this report' : 'No report here yet'}</h1>
+        <p style={{ fontSize: 15, lineHeight: 1.7, marginBottom: 20 }}>{loadError ? 'Check your connection and reload the page.' : 'Search for the app to create one.'}</p>
+        <button onClick={() => loadError ? window.location.reload() : router.push('/')} style={{ background: 'var(--charcoal)', color: 'var(--cream)', border: 'none', padding: '12px 22px', borderRadius: 2, cursor: 'pointer' }}>
+          {loadError ? 'Reload' : 'Search for an app'}
+        </button>
+      </div>
+    </main>
+  )
 
   const { company, result: r } = data
 
@@ -610,28 +644,34 @@ export default function XRayPage() {
           </div>
         )}
 
+        {!EVIDENCE_SECTIONS.some(key => realQuotes(r[key]).length > 0) && (
+          <p role="note" style={{ marginTop: 24, padding: '14px 18px', border: '1px solid var(--border)', borderRadius: 4, fontSize: 13, lineHeight: 1.6, color: 'var(--muted)' }}>
+            This is an older report, made before we linked claims to individual reviews. Treat it as a rough guide until it is refreshed.
+          </p>
+        )}
+
         {/* What Changed (Doc 4 delta) */}
         <WhatChangedSection delta={r.delta_analysis} />
 
         {/* 01 Money Engine */}
-        <SectionBlock num="01" label="Money Engine" dotColor="var(--red)" confidenceLevel={r.money_engine?.confidence_level ?? globalLevel} confidenceExplanation={globalExpl}>
+        <SectionBlock num="01" label="Money Engine" section={r.money_engine} dotColor="var(--red)" confidenceLevel={r.money_engine?.confidence_level ?? globalLevel} confidenceExplanation={globalExpl}>
           <h2 style={{ fontFamily: 'Fraunces', fontSize: 28, fontWeight: 700, letterSpacing: '-1px', marginBottom: 14 }}>{r.money_engine?.headline}</h2>
           <p style={{ fontSize: 15, color: 'var(--charcoal)', lineHeight: 1.8, maxWidth: 660, marginBottom: 16 }}>{r.money_engine?.detail}</p>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 4 }}>
             <span style={{ fontSize: 12, color: 'var(--muted)' }}>Defensibility:</span>
             <div style={{ display: 'flex', gap: 3 }}>
               {Array.from({ length: 10 }, (_, i) => (
-                <div key={i} style={{ width: 16, height: 4, borderRadius: 1, background: i < (r.money_engine?.defensibility || 5) ? 'var(--red)' : 'rgba(8,3,3,0.1)' }} />
+                <div key={i} style={{ width: 16, height: 4, borderRadius: 1, background: i < (r.money_engine?.defensibility ?? 0) ? 'var(--red)' : 'rgba(8,3,3,0.1)' }} />
               ))}
             </div>
             <span style={{ fontSize: 12, fontFamily: 'DM Mono', color: 'var(--red)' }}>{r.money_engine?.defensibility}/10</span>
           </div>
-          <EvidencePill section={r.money_engine} />
+          <Evidence section={r.money_engine} />
           <SoWhat founder={r.money_engine?.so_what_founder} investor={r.money_engine?.so_what_investor} />
         </SectionBlock>
 
         {/* 02 Retention Architecture */}
-        <SectionBlock num="02" label="Retention Architecture" dotColor="#4A90D9" confidenceLevel={r.retention_architecture?.confidence_level ?? globalLevel} confidenceExplanation={globalExpl}>
+        <SectionBlock num="02" label="Retention Architecture" section={r.retention_architecture} dotColor="#4A90D9" confidenceLevel={r.retention_architecture?.confidence_level ?? globalLevel} confidenceExplanation={globalExpl}>
           <h2 style={{ fontFamily: 'Fraunces', fontSize: 28, fontWeight: 700, letterSpacing: '-1px', marginBottom: 14 }}>{r.retention_architecture?.headline}</h2>
           <div className="detail-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
             {[
@@ -645,13 +685,13 @@ export default function XRayPage() {
               </div>
             ))}
           </div>
-          <EvidencePill section={r.retention_architecture} />
+          <Evidence section={r.retention_architecture} />
           <SoWhat founder={r.retention_architecture?.so_what_founder} investor={r.retention_architecture?.so_what_investor} />
           <HorizonRisksPanel horizonRisks={r.horizon_risks} />
         </SectionBlock>
 
         {/* 03 Moat Analysis */}
-        <SectionBlock num="03" label="Moat Analysis" dotColor="#27AE60" confidenceLevel={r.moat_analysis?.confidence_level ?? globalLevel} confidenceExplanation={globalExpl}>
+        <SectionBlock num="03" label="Moat Analysis" section={r.moat_analysis} dotColor="#27AE60" confidenceLevel={r.moat_analysis?.confidence_level ?? globalLevel} confidenceExplanation={globalExpl}>
           <h2 style={{ fontFamily: 'Fraunces', fontSize: 28, fontWeight: 700, letterSpacing: '-1px', marginBottom: 14 }}>{r.moat_analysis?.headline}</h2>
           <div style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
             {[r.moat_analysis?.moat_type, r.moat_analysis?.strength].filter(Boolean).map((tag: string, i: number) => (
@@ -659,12 +699,12 @@ export default function XRayPage() {
             ))}
           </div>
           <p style={{ fontSize: 15, color: 'var(--charcoal)', lineHeight: 1.8, maxWidth: 660 }}>{r.moat_analysis?.replication_cost}</p>
-          <EvidencePill section={r.moat_analysis} />
+          <Evidence section={r.moat_analysis} />
           <SoWhat founder={r.moat_analysis?.so_what_founder} investor={r.moat_analysis?.so_what_investor} />
         </SectionBlock>
 
         {/* 04 Demand Quality */}
-        <SectionBlock num="04" label="Demand Quality" dotColor="#9B59B6" confidenceLevel={r.demand_quality?.confidence_level ?? globalLevel} confidenceExplanation={globalExpl}>
+        <SectionBlock num="04" label="Demand Quality" section={r.demand_quality} dotColor="#9B59B6" confidenceLevel={r.demand_quality?.confidence_level ?? globalLevel} confidenceExplanation={globalExpl}>
           <h2 style={{ fontFamily: 'Fraunces', fontSize: 28, fontWeight: 700, letterSpacing: '-1px', marginBottom: 14 }}>{r.demand_quality?.headline}</h2>
           <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
             <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.8px', padding: '4px 12px', background: 'rgba(155,89,182,0.08)', color: '#9B59B6', border: '1px solid rgba(155,89,182,0.2)', borderRadius: 2 }}>
@@ -676,12 +716,12 @@ export default function XRayPage() {
             <div style={{ fontSize: 11, fontFamily: 'DM Mono', color: 'var(--muted)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.8px' }}>Unmet Need</div>
             <p style={{ fontSize: 14, fontStyle: 'italic', fontFamily: 'Fraunces', color: 'var(--charcoal)', lineHeight: 1.6 }}>{r.demand_quality?.unmet_need}</p>
           </div>
-          <EvidencePill section={r.demand_quality} />
+          <Evidence section={r.demand_quality} />
           <SoWhat founder={r.demand_quality?.so_what_founder} investor={r.demand_quality?.so_what_investor} />
         </SectionBlock>
 
         {/* 05 Failure Surface */}
-        <SectionBlock num="05" label="Failure Surface" dotColor="#E74C3C" confidenceLevel={r.failure_surface?.confidence_level ?? globalLevel} confidenceExplanation={globalExpl}>
+        <SectionBlock num="05" label="Failure Surface" section={r.failure_surface} dotColor="#E74C3C" confidenceLevel={r.failure_surface?.confidence_level ?? globalLevel} confidenceExplanation={globalExpl}>
           <div style={{ borderLeft: '3px solid var(--red)', paddingLeft: 20, marginBottom: 24 }}>
             <h2 style={{ fontFamily: 'Fraunces', fontSize: 28, fontWeight: 700, letterSpacing: '-1px', marginBottom: 10 }}>{r.failure_surface?.headline}</h2>
             <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: 'var(--red)', padding: '3px 10px', background: 'rgba(231,76,60,0.08)', borderRadius: 2 }}>
@@ -696,16 +736,17 @@ export default function XRayPage() {
             <div style={{ fontSize: 11, fontFamily: 'DM Mono', color: 'var(--red)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.8px' }}>Early Warning Signals</div>
             <p style={{ fontSize: 14, lineHeight: 1.7 }}>{r.failure_surface?.early_signals}</p>
           </div>
-          <EvidencePill section={r.failure_surface} />
+          <Evidence section={r.failure_surface} />
           <SoWhat investor={r.failure_surface?.so_what_investor} />
         </SectionBlock>
 
         {/* 06 Strategic Opportunity */}
-        <SectionBlock num="06" label="Strategic Opportunity" dotColor="#F39C12" confidenceLevel={globalLevel} confidenceExplanation={globalExpl}>
+        <SectionBlock num="06" label="Strategic Opportunity" section={r.strategic_opportunity} dotColor="#F39C12" confidenceLevel={globalLevel} confidenceExplanation={globalExpl}>
           <h2 style={{ fontFamily: 'Fraunces', fontSize: 28, fontWeight: 700, letterSpacing: '-1px', marginBottom: 14 }}>{r.strategic_opportunity?.headline}</h2>
           <div className="detail-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 }}>
             {[
               { label: 'Target Segment', value: r.strategic_opportunity?.target_segment },
+              { label: 'What Is Missing', value: r.strategic_opportunity?.gap },
               { label: 'Build Cost',     value: r.strategic_opportunity?.rough_cost },
             ].filter(i => i.value).map(item => (
               <div key={item.label} style={{ background: 'rgba(8,3,3,0.03)', padding: '16px', borderRadius: 4, border: '1px solid var(--border)' }}>
@@ -725,6 +766,7 @@ export default function XRayPage() {
               ))}
             </div>
           </div>
+          <Evidence section={r.strategic_opportunity} />
           <SoWhat founder={r.strategic_opportunity?.so_what_founder} />
         </SectionBlock>
 

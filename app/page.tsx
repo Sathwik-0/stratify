@@ -36,7 +36,10 @@ export default function Home() {
       const data = await res.json()
       if (data.cached) { router.push(`/xray/${slug}`); return }
       if (data.jobId)  { router.push(`/loading-analysis?jobId=${data.jobId}&slug=${slug}`); return }
-    } catch { /* noop */ }
+      setSearchError(data.error ?? 'Could not start the analysis. Try again.')
+    } catch {
+      setSearchError('Could not reach the server. Try again.')
+    }
     setCardLoading(false)
     setSelectedCard('')
   }
@@ -57,8 +60,8 @@ export default function Home() {
       })
       const sData = await sRes.json()
 
-      if (!sRes.ok || sData.error) {
-        setSearchError('Search failed. Try again.')
+      if (sRes.status !== 404 && (!sRes.ok || sData.error)) {
+        setSearchError(sData.error ?? 'Search failed. Try again.')
         setSearching(false)
         return
       }
@@ -83,6 +86,8 @@ export default function Home() {
         router.push(`/xray/${company.slug}`)
       } else if (aData.jobId) {
         router.push(`/loading-analysis?jobId=${aData.jobId}&slug=${company.slug}`)
+      } else {
+        setSearchError(aData.error ?? 'Could not start the analysis. Try again.')
       }
     } catch {
       setSearchError('Something went wrong. Try again.')

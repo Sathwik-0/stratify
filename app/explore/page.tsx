@@ -69,6 +69,12 @@ export default function ExplorePage() {
       })
       const sData = await sRes.json()
 
+      if (!sRes.ok && sRes.status !== 404) {
+        setSearchMsg(sData.error ?? 'Search failed. Try again.')
+        setSearching(false)
+        return
+      }
+
       if (!sData.found) {
         setSearchMsg(`Could not find "${query}" on the Play Store. Request it below.`)
         setSearchOk(false)
@@ -88,6 +94,8 @@ export default function ExplorePage() {
 
       if (aData.cached) { router.push(`/xray/${sData.company.slug}`); return }
       if (aData.jobId)  { router.push(`/loading-analysis?jobId=${aData.jobId}&slug=${sData.company.slug}`); return }
+      setSearchMsg(aData.error ?? 'Could not start the analysis. Try again.')
+      setSearchOk(false)
     } catch {
       setSearchMsg('Search failed. Try again.')
       setSearchOk(false)

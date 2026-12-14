@@ -64,6 +64,8 @@ interface CallOptions {
   maxTokens:    number
   pass:         string
   json?:        boolean
+  /** Medium suits judging and checking. Low is enough for tagging and writing. */
+  effort?:      'low' | 'medium'
   ctx?:         CallContext
 }
 
@@ -86,7 +88,7 @@ function retryAfterMs(error: any): number {
   return 20_000
 }
 
-export async function callText({ system, user, temperature, maxTokens, pass, json = false, ctx }: CallOptions): Promise<string> {
+export async function callText({ system, user, temperature, maxTokens, pass, json = false, effort = 'low', ctx }: CallOptions): Promise<string> {
   const model = modelForPass(pass)
   const start = Date.now()
   let waitedMs = 0
@@ -102,7 +104,7 @@ export async function callText({ system, user, temperature, maxTokens, pass, jso
     const callStart = Date.now()
     try {
       const { data, response } = await groq.chat.completions.create({
-        model, temperature, max_tokens: maxTokens, reasoning_effort: 'low',
+        model, temperature, max_tokens: maxTokens, reasoning_effort: effort,
         messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
         ...(json ? { response_format: { type: 'json_object' as const } } : {}),
       }).withResponse()

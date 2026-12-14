@@ -1,0 +1,79 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { hasOnlyNumbersFrom, isOverpromise, joinList, maskPrivate, midSentence, positionOfWords, tidySentence } from '../lib/founder/text.ts'
+import { confirmRivals, rivalsIn } from '../lib/founder/rivals.ts'
+import { clearExits, momentPool, parseMoments, summariseMoments } from '../lib/founder/moments.ts'
+
+const review = (text, rating = 1) => ({ id: `id-${text.length}`, playId: 'p', text, rating, date: '2026-12-10T00:00:00Z', thumbsUp: 0 })
+
+test('proof must really be in the review, as whole words', () => {
+  assert.equal(positionOfWords('Refund NOT given!!', 'refund not given'), 0)
+  assert.equal(positionOfWords('The refund came quickly', 'refund not given'), -1)
+  assert.equal(positionOfWords('they cancelled it', 'cancel'), -1, 'part of a word is not proof')
+  assert.equal(positionOfWords('bad', 'bad'), -1, 'too short to prove anything')
+  assert.ok(positionOfWords('बहुत खराब सर्विस है', 'खराब सर्विस') > 0, 'works in Hindi')
+})
+
+test('phone numbers, emails, payment ids and order numbers are hidden', () => {
+  assert.equal(maskPrivate('call me 9876543210 or a.b@gmail.com'), 'call me [phone hidden] or [email hidden]')
+  assert.equal(maskPrivate('+91 98765 43210'), '[phone hidden]')
+  assert.equal(maskPrivate('order OD123456789012 paid by ravi@okaxis'), 'order [number hidden] paid by [payment ID hidden]')
+})
+
+test('prices, dates and times are left alone', () => {
+  const text = 'paid ₹12000 on 12-12-2026 at 10.30, order above rs 399, 100000 rupees'
+  assert.equal(maskPrivate(text), text)
+})
+
+test('a number in a claim must come from its reviews', () => {
+  assert.equal(hasOnlyNumbersFrom('Orders take 30 minutes', ['took 30 mins']), true)
+  assert.equal(hasOnlyNumbersFrom('Orders take 45 minutes', ['took 30 mins']), false)
+})
+
+test('sentences lose exaggeration and ad lines cannot overpromise', () => {
+  assert.equal(tidySentence('support often ignores  users..'), 'Support ignores users.')
+  assert.equal(isOverpromise('Support that resolves instantly'), true)
+  assert.equal(isOverpromise('Support with real people'), false)
+  assert.equal(midSentence('UPI failures'), 'UPI failures')
+  assert.equal(joinList(['a', 'b', 'c']), 'a, b and c')
+})
+
+test('rivals must be named in the review and never include the app itself', () => {
+  assert.deepEqual(rivalsIn('gpay and phone pe are fine', 'PhonePe'), ['Google Pay'])
+  assert.deepEqual(rivalsIn('instamart is late', 'Swiggy'), [])
+  assert.deepEqual(confirmRivals('Blinkit', 'use blinkit or amazon', 'Zepto'), ['Blinkit'])
+  assert.deepEqual(confirmRivals('Blinkit', 'use something else', 'Zepto'), [])
+  assert.deepEqual(confirmRivals('other apps', 'other apps are better', 'Zepto'), [])
+  assert.deepEqual(confirmRivals('Milkbasket', 'Milkbasket is better', 'Zepto'), ['Milkbasket'])
+})
+
+test('invented or vague moments are dropped', () => {
+  const reviews = [review('I am moving to blinkit, it is better'), review('good app for every day use', 5), review('using it daily for 2 years', 5)]
+  const items = [
+    { id: 'R0', type: 'prefers_rival', rival: 'Blinkit', words: 'it is better' },
+    { id: 'R0', type: 'leaving', words: 'I uninstalled the app' },
+    { id: 'R1', type: 'returning', words: 'good app for every day use' },
+    { id: 'R2', type: 'returning', words: 'using it daily for 2 years' },
+    { id: 'R9', type: 'leaving', words: 'anything at all' },
+  ]
+  const moments = parseMoments({ items }, [0, 1, 2], reviews, 'Zepto')
+  assert.deepEqual(moments.map(m => [m.n, m.type]), [[0, 'prefers_rival'], [2, 'returning']])
+  assert.deepEqual(momentPool(reviews, 'Zepto'), [0, 1, 2])
+})
+
+test('clear exits are caught by code, but not people who came back', () => {
+  const reviews = ['fees?? Time to uninstall zepto.', 'I decided to stop using it', 'Un-Installing it after 5 years', 'I uninstalled and installed it again, works', 'do not uninstall, it is good'].map(t => review(t))
+  assert.deepEqual(clearExits(reviews).map(m => m.n), [0, 1, 2])
+})
+
+test('each person counts once and happier switchers are not leavers', () => {
+  const reviews = [review('a'), review('b')]
+  const summary = summariseMoments([
+    { n: 0, type: 'prefers_rival', rivals: ['Blinkit', 'Amazon'], words: 'x' },
+    { n: 0, type: 'leaving', rivals: [], words: 'x' }, { n: 0, type: 'leaving', rivals: [], words: 'y' },
+    { n: 1, type: 'leaving', rivals: [], words: 'x' }, { n: 1, type: 'prefers_this', rivals: ['Blinkit'], words: 'better than' },
+  ], reviews)
+  assert.deepEqual(summary.leaving, [0])
+  assert.deepEqual(summary.rivals.people, [0])
+  assert.deepEqual(summary.rivals.apps.map(a => [a.name, a.better.length, a.worse.length]), [['Blinkit', 1, 1], ['Amazon', 1, 0]])
+})

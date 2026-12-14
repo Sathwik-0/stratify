@@ -1,13 +1,23 @@
 /* globals.css
-   Fonts now loaded via next/font in layout.tsx (zero render-blocking).
-   CSS variables reference the next/font CSS variables injected on <html>.
+   Fonts are stored in public/fonts (latin subsets, SIL Open Font License, see public/fonts/README.md)
+   and declared here under their plain names, which the pages use directly.
 */
+
+@font-face { font-family: 'Fraunces'; font-style: normal; font-weight: 100 900; font-display: swap; src: url('/fonts/Fraunces-Variable.woff2') format('woff2'); }
+@font-face { font-family: 'Fraunces'; font-style: italic; font-weight: 100 900; font-display: swap; src: url('/fonts/Fraunces-Italic-Variable.woff2') format('woff2'); }
+@font-face { font-family: 'DM Sans';  font-style: normal; font-weight: 100 1000; font-display: swap; src: url('/fonts/DMSans-Variable.woff2') format('woff2'); }
+@font-face { font-family: 'DM Mono';  font-style: normal; font-weight: 300; font-display: swap; src: url('/fonts/DMMono-Light.woff2') format('woff2'); }
+@font-face { font-family: 'DM Mono';  font-style: normal; font-weight: 400; font-display: swap; src: url('/fonts/DMMono-Regular.woff2') format('woff2'); }
+@font-face { font-family: 'DM Mono';  font-style: normal; font-weight: 500; font-display: swap; src: url('/fonts/DMMono-Medium.woff2') format('woff2'); }
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
+  --font-fraunces: 'Fraunces';
+  --font-dm-sans:  'DM Sans';
+  --font-dm-mono:  'DM Mono';
   --cream:      #FAEDD9;
   --cream-dark: #F2E2C4;
   --charcoal:   #080303;

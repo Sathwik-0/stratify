@@ -1,17 +1,31 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Nav from '@/components/Nav'
 import HeroGraphic from '@/components/HeroGraphic'
 
+// Headlines come from each company's saved report, so the cards never go out of date.
 const FEATURED = [
-  { slug: 'swiggy',   name: 'Swiggy',   category: 'Food Delivery',    hook: 'Retention held by discounts, not loyalty' },
-  { slug: 'zerodha',  name: 'Zerodha',  category: 'Fintech / Trading', hook: 'Zero commission was the entry. Education is the lock-in.' },
-  { slug: 'phonepe',  name: 'PhonePe',  category: 'Payments',          hook: 'The transaction graph is worth more than the payments business' },
+  { slug: 'swiggy',   name: 'Swiggy',   category: 'Food Delivery' },
+  { slug: 'zerodha',  name: 'Zerodha',  category: 'Fintech / Trading' },
+  { slug: 'phonepe',  name: 'PhonePe',  category: 'Payments' },
 ]
 
 export default function Home() {
   const router = useRouter()
+
+  // headline of each featured company's saved report, keyed by slug
+  const [hooks, setHooks] = useState<Record<string, string>>({})
+  useEffect(() => {
+    fetch('/api/explore').then(r => r.json()).then(d => {
+      const next: Record<string, string> = {}
+      for (const card of d.cards ?? []) {
+        const slug = card.companies?.slug
+        if (slug && card.hook_line) next[slug] = card.hook_line
+      }
+      setHooks(next)
+    }).catch(() => {})
+  }, [])
 
   // featured card state
   const [selectedCard, setSelectedCard] = useState('')
@@ -120,7 +134,7 @@ export default function Home() {
                 <span style={{ fontStyle: 'italic', fontWeight: 300 }}>businesses win.</span>
               </h1>
               <p style={{ fontSize: 15, color: 'var(--muted)', lineHeight: 1.7, maxWidth: 420, marginBottom: 36 }}>
-                Evidence-backed X-Rays built from real user data — not guesswork. Understand any company's money engine, retention architecture, moat, and failure surface.
+                X-Rays built from real Google Play reviews. Every quote is checked word for word against a stored review. See what users praise, what drives them away, and where a company could break.
               </p>
 
               {/* ── SEARCH BOX ── */}
@@ -231,7 +245,9 @@ export default function Home() {
                     <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.8px', textTransform: 'uppercase', color: 'var(--red)', background: 'rgba(232,68,31,0.08)', padding: '2px 8px', borderRadius: 2 }}>{c.category}</span>
                   </div>
                   <h3 style={{ fontFamily: 'Fraunces', fontSize: 26, fontWeight: 700, letterSpacing: '-0.8px', marginBottom: 8 }}>{c.name}</h3>
-                  <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, fontStyle: 'italic', fontFamily: 'Fraunces', fontWeight: 300, marginBottom: 22 }}>"{c.hook}"</p>
+                  <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, fontStyle: 'italic', fontFamily: 'Fraunces', fontWeight: 300, marginBottom: 22, minHeight: 42 }}>
+                    {hooks[c.slug] ? `"${hooks[c.slug]}"` : 'Read the full report from real user reviews.'}
+                  </p>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <span style={{ fontSize: 12, color: 'var(--red)', fontWeight: 600 }}>
                       {selectedCard === c.slug && cardLoading ? 'Starting...' : 'Run X-Ray →'}
@@ -257,8 +273,8 @@ export default function Home() {
           <div className="cards-grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 1, background: 'var(--border)' }}>
             {[
               { step: '01', title: 'Type any company', desc: 'Search for any Indian consumer app. We find it on the Play Store automatically — no manual setup needed.' },
-              { step: '02', title: '3-pass AI pipeline', desc: 'Signals get classified, clustered into patterns, then analyzed using our 6-Force business framework.' },
-              { step: '03', title: 'Actionable intelligence', desc: 'Every insight is evidence-backed with "So What" sections for founders, investors, and employees separately.' },
+              { step: '02', title: 'Reviews, counted', desc: 'We read up to 240 recent Google Play reviews. AI tags each one with a theme, and the counts come from code, not from the AI.' },
+              { step: '03', title: 'Quotes you can check', desc: 'A second check confirms each quote fits its theme, and every quote matches a real review word for word.' },
             ].map(item => (
               <div key={item.step} style={{ background: 'var(--cream)', padding: '30px 26px' }}>
                 <div style={{ fontSize: 11, fontFamily: 'DM Mono', color: 'var(--red)', marginBottom: 14, letterSpacing: '1px' }}>[ {item.step} ]</div>
@@ -275,10 +291,10 @@ export default function Home() {
         <div style={{ maxWidth: 1100, margin: '0 auto', padding: '0 32px' }}>
           <div className="stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)' }}>
             {[
-              { num: '500+', label: 'Reviews per analysis' },
-              { num: '6',    label: 'Force framework' },
-              { num: '3',    label: 'AI passes' },
-              { num: 'Any',  label: 'Indian consumer app' },
+              { num: '240',  label: 'Reviews per analysis' },
+              { num: '1',    label: 'Source: Google Play' },
+              { num: 'Exact', label: 'Quotes from real reviews' },
+              { num: 'Any',  label: 'Indian app on Google Play' },
             ].map((s, i) => (
               <div key={i} style={{ padding: '26px 22px', borderRight: i < 3 ? '1px solid var(--border)' : 'none', borderTop: '1px solid var(--border)' }}>
                 <div style={{ fontFamily: 'Fraunces', fontSize: 30, fontWeight: 900, letterSpacing: '-1px', marginBottom: 5 }}>{s.num}</div>
@@ -293,7 +309,7 @@ export default function Home() {
       <footer style={{ borderTop: '1px solid var(--border)', padding: '22px 32px' }}>
         <div style={{ maxWidth: 1100, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ fontFamily: 'Fraunces', fontWeight: 700, fontSize: 16 }}>Stratify</span>
-          <span style={{ fontSize: 12, color: 'var(--muted)', fontFamily: 'DM Mono' }}>Built on real data · Not AI guesswork</span>
+          <span style={{ fontSize: 12, color: 'var(--muted)', fontFamily: 'DM Mono' }}>Built from Google Play reviews</span>
         </div>
       </footer>
 

@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Nav from '@/components/Nav'
 import HeroGraphic from '@/components/HeroGraphic'
@@ -13,6 +13,7 @@ const FEATURED = [
 
 export default function Home() {
   const router = useRouter()
+  const searchInput = useRef<HTMLInputElement>(null)
 
   // headline of each featured company's saved report, keyed by slug
   const [hooks, setHooks] = useState<Record<string, string>>({})
@@ -141,6 +142,7 @@ export default function Home() {
               <div style={{ marginBottom: 12 }}>
                 <div style={{ display: 'flex', gap: 0, border: '1px solid var(--border)', borderRadius: 2, overflow: 'hidden', maxWidth: 440 }}>
                   <input
+                    ref={searchInput}
                     value={query}
                     onChange={e => { setQuery(e.target.value); setNotFound(false); setSearchError('') }}
                     onKeyDown={e => e.key === 'Enter' && handleSearch()}
@@ -151,14 +153,14 @@ export default function Home() {
                     }}
                   />
                   <button
-                    onClick={handleSearch}
-                    disabled={searching || !query.trim()}
+                    onClick={() => query.trim() ? handleSearch() : searchInput.current?.focus()}
+                    disabled={searching}
                     style={{
-                      background: query.trim() ? 'var(--red)' : 'rgba(8,3,3,0.08)',
-                      color: query.trim() ? '#fff' : 'var(--muted)',
+                      background: 'var(--red)',
+                      color: '#fff',
                       border: 'none', padding: '13px 22px',
                       fontFamily: 'DM Sans', fontSize: 13, fontWeight: 700,
-                      cursor: query.trim() ? 'pointer' : 'not-allowed',
+                      cursor: searching ? 'wait' : 'pointer',
                       display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap',
                       transition: 'background 0.15s',
                     }}
@@ -245,7 +247,7 @@ export default function Home() {
                     <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.8px', textTransform: 'uppercase', color: 'var(--red)', background: 'rgba(232,68,31,0.08)', padding: '2px 8px', borderRadius: 2 }}>{c.category}</span>
                   </div>
                   <h3 style={{ fontFamily: 'Fraunces', fontSize: 26, fontWeight: 700, letterSpacing: '-0.8px', marginBottom: 8 }}>{c.name}</h3>
-                  <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, fontStyle: 'italic', fontFamily: 'Fraunces', fontWeight: 300, marginBottom: 22, minHeight: 42 }}>
+                  <p style={{ fontSize: 15, color: 'var(--charcoal)', lineHeight: 1.6, fontStyle: 'italic', fontFamily: 'Fraunces', fontWeight: 400, marginBottom: 22, minHeight: 42 }}>
                     {hooks[c.slug] ? `"${hooks[c.slug]}"` : 'Read the full report from real user reviews.'}
                   </p>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

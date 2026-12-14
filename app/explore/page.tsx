@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Nav from '@/components/Nav'
 import { readyFirst } from '@/lib/explore'
@@ -20,6 +20,7 @@ const KNOWN = [
 
 export default function ExplorePage() {
   const router = useRouter()
+  const searchInput = useRef<HTMLInputElement>(null)
   const [cards,     setCards]     = useState<any[]>([])
   const [filter,    setFilter]    = useState('All')
   const [analyzing, setAnalyzing] = useState<string | null>(null)
@@ -139,13 +140,14 @@ export default function ExplorePage() {
             Business Intelligence Feed
           </h1>
           <p style={{ fontSize: 15, color: 'var(--muted)', maxWidth: 480, lineHeight: 1.7, marginBottom: 28 }}>
-            Demo reports open instantly. For any other Indian consumer app, we read its Google Play reviews and build a report in about two minutes.
+            Demo reports open instantly. For any other Indian app on Google Play, we read its reviews and build a new report. New reports wait in a queue, so they can take a few hours.
           </p>
 
           {/* Search box */}
           <div style={{ maxWidth: 500 }}>
             <div style={{ display: 'flex', gap: 0, border: '1px solid var(--border)', borderRadius: 2, overflow: 'hidden' }}>
               <input
+                ref={searchInput}
                 value={query}
                 onChange={e => { setQuery(e.target.value); setSearchMsg('') }}
                 onKeyDown={e => e.key === 'Enter' && handleSearch()}
@@ -155,12 +157,13 @@ export default function ExplorePage() {
                   background: '#fff', border: 'none', outline: 'none', color: 'var(--charcoal)',
                 }}
               />
-              <button onClick={handleSearch} disabled={searching || !query.trim()} style={{
-                background: query.trim() ? 'var(--red)' : 'rgba(8,3,3,0.08)',
-                color: query.trim() ? '#fff' : 'var(--muted)',
+              <button onClick={() => query.trim() ? handleSearch() : searchInput.current?.focus()}
+                    disabled={searching} style={{
+                background: 'var(--red)',
+                color: '#fff',
                 border: 'none', padding: '12px 22px', fontFamily: 'DM Sans',
                 fontSize: 13, fontWeight: 700,
-                cursor: query.trim() ? 'pointer' : 'not-allowed',
+                cursor: searching ? 'wait' : 'pointer',
                 display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap',
               }}>
                 {searching
@@ -243,7 +246,7 @@ export default function ExplorePage() {
                   </div>
                   <h3 style={{ fontFamily: 'Fraunces', fontSize: 24, fontWeight: 700, letterSpacing: '-0.5px', marginBottom: 10 }}>{company.name}</h3>
                   {hook
-                    ? <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, fontStyle: 'italic', fontFamily: 'Fraunces', fontWeight: 300, marginBottom: 20 }}>"{hook}"</p>
+                    ? <p style={{ fontSize: 15, color: 'var(--charcoal)', lineHeight: 1.6, fontStyle: 'italic', fontFamily: 'Fraunces', fontWeight: 400, marginBottom: 20 }}>"{hook}"</p>
                     : <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, marginBottom: 20 }}>Click to run a full business X-Ray analysis.</p>
                   }
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

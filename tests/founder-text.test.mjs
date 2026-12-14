@@ -85,3 +85,17 @@ test('only happy repeat users explain why people stay', () => {
   const summary = summariseMoments([...returning, { n: 2, type: 'leaving', rivals: [], words: 'x' }], reviews)
   assert.deepEqual(summary.staying, [0])
 })
+
+test('a warning to leave is not counted as leaving', () => {
+  const reviews = [
+    review("It's good, keep getting offers. BUT guys reduce size, I may uninstall it.", 5),
+    review('Am going to uninstall this app. Becos of this issue.', 5),
+    review('Fix the refunds or I will uninstall if this continues'),
+  ]
+  const items = [
+    { id: 'R0', type: 'leaving', words: 'I may uninstall it' },
+    { id: 'R1', type: 'leaving', words: 'Am going to uninstall this app' },
+    { id: 'R2', type: 'leaving', words: 'I will uninstall if this continues' },
+  ]
+  assert.deepEqual(parseMoments({ items }, [0, 1, 2], reviews, 'CRED').map(m => m.n), [1])
+})

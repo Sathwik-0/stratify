@@ -14,6 +14,8 @@ const CLEAR_EXIT = [
   /\bi (?:have )?decided to (?:stop|quit|un-?install|delete)\b[^.!?\n]*/i,
   /^un-?installing\b[^.!?\n]*/i,
 ]
+// "I may uninstall it" or "if this continues I will leave" is a warning, not someone leaving.
+const ONLY_MAYBE = /\b(?:may|might|could|if|unless|otherwise|planning|plan to|consider(?:ing)?)\b/i
 const CAME_BACK = /re-?install|install(?:ed|ing)? (?:it |the app )?again|came back|\bthinking (?:of|about)\b/i
 
 const REPEAT_USE  = /\byears?\b|\bmonths?\b|\bdaily\b|\bevery ?day\b|\bmany times\b|\bregular(?:ly)?\b/i
@@ -43,6 +45,7 @@ export function parseMoments(raw: Record<string, unknown>, asked: number[], revi
     if (type.startsWith('prefers') && !rivals.length) return []
     if (type === 'prefers_this' && !COMPARES.test(words)) return []
     if (type === 'returning' && (!REPEAT_USE.test(words) || JUST_SUITED.test(words))) return []
+    if (type === 'leaving' && ONLY_MAYBE.test(words)) return []
     return [{ n, type, rivals, words }]
   })
 }

@@ -44,3 +44,22 @@ export function tidySentence(text: string): string {
 /** "Poor support" becomes "poor support" mid-sentence, but "UPI failures" stays as it is. */
 export const midSentence = (name: string): string =>
   /^[A-Z][a-z]/.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name
+
+const LABEL_WORD = /\s+(?:praise|complaints?)$/i
+/** Words kept as written: UI, UPI, PIN, KYC, 2FA. */
+const KEEP_CASE  = /^(?:[A-Z0-9]{2,}s?|[A-Z][a-z]*[A-Z]\w*)$/
+
+/** "Fast Transaction Speed Praise" becomes "Fast transaction speed"; "UPI failures" stays as it is. */
+export function plainThemeName(name: string): string {
+  const trimmed = name.replace(/\s+/g, ' ').trim()
+  const bare    = trimmed.replace(LABEL_WORD, '') || trimmed
+  const words   = bare.split(' ')
+  const isTitle = words.filter(w => /^[a-z]/i.test(w)).length >= 3 && words.filter(w => /^[a-z]/.test(w) && w.length > 3).length === 0
+  if (!isTitle) return bare
+  let first = true
+  return words.map(w => w.replace(/[^/]+/g, part => {
+    const keep = first || KEEP_CASE.test(part)
+    first = false
+    return keep ? part : part.toLowerCase()
+  })).join(' ')
+}

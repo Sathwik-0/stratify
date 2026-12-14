@@ -99,3 +99,16 @@ test('a warning to leave is not counted as leaving', () => {
   ]
   assert.deepEqual(parseMoments({ items }, [0, 1, 2], reviews, 'CRED').map(m => m.n), [1])
 })
+
+test('theme names read as plain words, not Title Case labels', async () => {
+  const { plainThemeName } = await import('../lib/founder/text.ts')
+  assert.equal(plainThemeName('Fast Transaction Speed Praise'), 'Fast transaction speed')
+  assert.equal(plainThemeName('Ease of Use and UI Praise'), 'Ease of use and UI')
+  assert.equal(plainThemeName('Balance/Transaction Display Bugs'), 'Balance/transaction display bugs')
+  assert.equal(plainThemeName('Missing or No Cashback'), 'Missing or no cashback')
+  assert.equal(plainThemeName('App Performance Slow'), 'App performance slow')
+  assert.equal(plainThemeName('UPI payment failures'), 'UPI payment failures')
+  assert.equal(plainThemeName('Cashback/reward points useless'), 'Cashback/reward points useless')
+  assert.equal(plainThemeName('Forced biometric for UPI'), 'Forced biometric for UPI')
+  assert.equal(plainThemeName('Late Delivery'), 'Late Delivery')
+})

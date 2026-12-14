@@ -1,6 +1,7 @@
 import { mapEnum, toText } from '@/lib/intelligence/normalize'
 import type { Labels, SignalType, Theme, ThemeKind } from '@/lib/intelligence/evidence'
 import type { StoredReview } from '@/lib/reviews/types'
+import { plainThemeName } from '@/lib/founder/text'
 import { callJson, callText, record, type CallContext } from './client'
 
 const DISCOVERY_SAMPLE    = 60
@@ -40,7 +41,7 @@ export function parseThemes(raw: Record<string, unknown>): Theme[] {
   const seen = new Set<string>()
   return list
     .map((item: any) => ({
-      name:        toText(item?.name),
+      name:        plainThemeName(toText(item?.name)),
       kind:        mapEnum(item?.kind, KIND_SYNONYMS, 'complaint') as ThemeKind,
       definition:  toText(item?.definition),
       signal_type: mapEnum(item?.signal_type, SIGNAL_SYNONYMS, 'strategic') as SignalType,

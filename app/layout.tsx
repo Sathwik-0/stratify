@@ -1,33 +1,9 @@
 // app/layout.tsx
-// Fixed: next/font replaces @import (render-blocking → zero CLS)
-// Fixed: viewport meta tag added
-// Fixed: richer OpenGraph metadata
+// Fonts are stored in public/fonts and declared in globals.css under their plain names
+// ('Fraunces', 'DM Sans', 'DM Mono'), so the build never has to reach Google Fonts.
 import type { Metadata, Viewport } from 'next'
 import type { ReactNode } from 'react'
-import { Fraunces, DM_Sans, DM_Mono } from 'next/font/google'
 import './globals.css'
-
-const fraunces = Fraunces({
-  subsets:  ['latin'],
-  variable: '--font-fraunces',
-  display:  'swap',
-  weight:   'variable',
-  style:    ['normal', 'italic'],
-})
-
-const dmSans = DM_Sans({
-  subsets:  ['latin'],
-  variable: '--font-dm-sans',
-  display:  'swap',
-  weight:   ['300', '400', '500', '600'],
-})
-
-const dmMono = DM_Mono({
-  subsets:  ['latin'],
-  variable: '--font-dm-mono',
-  display:  'swap',
-  weight:   ['300', '400', '500'],
-})
 
 export const viewport: Viewport = {
   width:        'device-width',
@@ -51,10 +27,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html
-      lang="en"
-      className={`${fraunces.variable} ${dmSans.variable} ${dmMono.variable}`}
-    >
+    <html lang="en">
+      <head>
+        <link rel="preload" href="/fonts/Fraunces-Variable.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/DMSans-Variable.woff2"   as="font" type="font/woff2" crossOrigin="anonymous" />
+      </head>
       <body>
         {children}
         <p style={{ borderTop: '1px solid var(--border)', padding: '16px 32px', textAlign: 'center', fontSize: 12, color: 'var(--muted)', background: 'var(--cream)' }}>

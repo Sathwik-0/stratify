@@ -1,23 +1,16 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import {
-  SCHEMA_VERSION, buildPromptInputHash, buildRetrievalContextHash, categoriseHorizonRisks, computeMetaConfidence,
-  normalizeCompanyName, nowISO, resolveEntity, resolveSignalId, scoreToLevel, type EvidenceRef,
-} from '@/lib/intelligence'
+import { SCHEMA_VERSION, buildPromptInputHash, buildRetrievalContextHash, normalizeCompanyName, nowISO, resolveEntity, resolveSignalId } from '@/lib/intelligence'
 import type { ThemeStats } from '@/lib/intelligence/evidence'
-import { detectRetrievalPoisoning, enforceSourceDiversityMaximum } from '@/lib/intelligence/signals'
-import { calculateConfidence, checkCrossAnalysisConsistency, scoreStructuralQuality, validateStructure } from '@/lib/quality-gate'
-import { runConsistencyEval } from '@/lib/evals/consistency-eval'
-import { runGroundingEval } from '@/lib/evals/grounding-eval'
-import { buildEvalSummary, runRegressionEval } from '@/lib/evals/regression-eval'
-import { runStructuralEval } from '@/lib/evals/structural-eval'
+import { detectRetrievalPoisoning } from '@/lib/intelligence/signals'
+import { buildFounderReport, findReportProblems, quotesIn } from '@/lib/founder/build'
+import type { FounderReport } from '@/lib/founder/types'
 import { MODELS, PROVIDER } from '@/lib/groq'
 import type { ScrapedReview, StoredReview } from '@/lib/reviews/types'
 import { JOB_PIPELINE, type JobRow, type JobState } from './state'
 
-const PROMPT_VERSION = 'analysis-v5-grounded'
+const PROMPT_VERSION = 'founder-v1'
 const SOURCE         = 'play_store'
 const PAGE           = 1000
-const EVIDENCE_SECTIONS = ['money_engine', 'retention_architecture', 'moat_analysis', 'demand_quality', 'failure_surface', 'strategic_opportunity']
 
 /** supabase-js returns errors instead of throwing, which is how failed writes used to go unnoticed. */
 function must<T extends { error: { message: string } | null }>(label: string, result: T): T {
@@ -48,54 +41,23 @@ export async function storeReviews(companyId: string, appId: string, reviews: Sc
   return stored
 }
 
-function buildReport(job: JobRow, state: JobState, stats: ThemeStats[]) {
-  const analysis   = state.analysis as Record<string, any>
-  const reviews    = state.reviews as StoredReview[]
-  const { ceo = null, investment = null } = state
-  const company    = job.companies
-  const reviewCount = Object.keys(state.labels ?? {}).length
+/** The one fact worth a click: the most common complaint, or the top praise if there is none. */
+function exploreHook({ complaints, praise, sample }: FounderReport): string {
+  const top = complaints[0] ?? praise[0]
+  return `${top.name}: ${top.count} of ${sample.read} reviews`
+}
 
-  const refs = enforceSourceDiversityMaximum(
-    EVIDENCE_SECTIONS.flatMap(key => (analysis[key]?.evidence_refs ?? []) as EvidenceRef[]))
-  const structural  = runStructuralEval(analysis)
-  const grounding   = runGroundingEval(analysis, new Map(reviews.map(r => [r.id, r.text])))
-  const consistency = runConsistencyEval(analysis, ceo, investment)
-  const regression  = runRegressionEval(analysis, investment, company.slug)
-  const quality     = scoreStructuralQuality(analysis)
-  const harmony     = checkCrossAnalysisConsistency(analysis, ceo, investment)
-  const poisoning   = detectRetrievalPoisoning(reviews)
-  const entity      = resolveEntity(normalizeCompanyName(company.name))
-  const signalTypes = [...new Set(stats.map(t => t.signal_type))]
-
-  const confidence = calculateConfidence({
-    reviewCount, sourceCount: 1, clusterCount: stats.length, signalVariety: signalTypes.length, newsPresent: false,
-    qualityGatePassed: quality.pass, dataAgeHours: 0, structureValid: validateStructure(analysis).valid, fullyGrounded: grounding.passed,
-  })
-  const clusterNames  = stats.map(t => t.name)
-  const retrievalHash = buildRetrievalContextHash(reviews.map(r => r.id), clusterNames)
-
-  const row = {
-    company_id:             company.id,
-    one_line_insight:       analysis.one_line_insight,
-    core_narrative:         analysis.core_narrative,
-    ...Object.fromEntries(EVIDENCE_SECTIONS.map(key => [key, analysis[key]])),
-    explore_card_insight:   analysis.explore_hook,
-    decision_prompt:        analysis.decision_prompt,
-    evidence_refs:          refs,
-    contradictions:         analysis.contradictions,
-    unknown_areas:          analysis.unknown_areas,
-    missing_critical_signals: analysis.missing_critical_signals,
-    investor_readiness:     investment?.investor_readiness ?? {},
-    ceo_playbook:           ceo,
-    investment_analysis:    investment,
-    // Trends need two comparable snapshots (SPEC 4.5); until then, say nothing.
-    delta_analysis:         { hasPriorData: false, analysisDate: nowISO(), signals: [], overallShift: 'largely_stable', headline: 'First snapshot', watchList: [] },
-    horizon_risks:          categoriseHorizonRisks(analysis),
-    confidence_score:       confidence.score,
-    confidence_level:       scoreToLevel(confidence.score),
-    confidence_breakdown:   confidence.breakdown,
-    confidence_explanation: confidence.explanation,
-    review_count:           reviewCount,
+/** Columns from the earlier investor report are left as they are; the page reads founder_report first. */
+function buildRow(job: JobRow, reviews: StoredReview[], stats: ThemeStats[], report: FounderReport, problems: string[]) {
+  const names         = stats.map(t => t.name)
+  const retrievalHash = buildRetrievalContextHash(reviews.map(r => r.id), names)
+  const poisoning     = detectRetrievalPoisoning(reviews)
+  return {
+    company_id:             job.companies.id,
+    founder_report:         report,
+    one_line_insight:       report.verdict,
+    explore_card_insight:   exploreHook(report),
+    review_count:           reviews.length,
     source_count:           1,
     data_sources:           [SOURCE],
     pipeline_version:       JOB_PIPELINE,
@@ -103,31 +65,21 @@ function buildReport(job: JobRow, state: JobState, stats: ThemeStats[]) {
     schema_version:         SCHEMA_VERSION,
     generated_by:           { model: MODELS.analysis, labelModel: MODELS.classify, provider: PROVIDER, promptVersion: PROMPT_VERSION },
     retrieval_context_hash: retrievalHash,
-    prompt_input_hash:      buildPromptInputHash(retrievalHash, PROMPT_VERSION, clusterNames, { pass: 3 }),
-    signal_canonical_ids:   clusterNames.map(resolveSignalId),
-    harmonization_passed:   harmony.consistent,
-    harmonization_issues:   harmony.issues,
+    prompt_input_hash:      buildPromptInputHash(retrievalHash, PROMPT_VERSION, names, { pass: 3 }),
+    signal_canonical_ids:   names.map(resolveSignalId),
     poisoning_detected:     poisoning.detected,
     poisoning_signals:      poisoning.signals,
-    meta_confidence:        computeMetaConfidence({
-      sourceCount: 1, sourceTypes: signalTypes, contradictions: analysis.contradictions, unknowns: analysis.unknown_areas,
-      reviewCount, qualityScore: quality.qualityScore,
-    }),
-    canonical_entity_id:    entity?.canonicalEntityId ?? null,
-    zod_validation_passed:  analysis.insufficient_sections.length === 0,
-    zod_errors:             analysis.validation_errors,
-    quality_gate_passed:    structural.passed && grounding.passed,
-    eval_summary:           buildEvalSummary({ structural, grounding, consistency, regression, promptVersion: PROMPT_VERSION, pipelineVersion: JOB_PIPELINE }),
+    canonical_entity_id:    resolveEntity(normalizeCompanyName(job.companies.name))?.canonicalEntityId ?? null,
+    quality_gate_passed:    problems.length === 0,
+    eval_summary:           { problems, quotes: quotesIn(report).length, pipelineVersion: JOB_PIPELINE },
     cache_status:           'fresh',
     generated_at:           nowISO(),
   }
-  return { row, confidence: confidence.score, grounding, structural }
 }
 
 /** Supporting tables: useful, but a failure here must not throw away a finished report. */
-async function saveSupportingRows(job: JobRow, state: JobState, stats: ThemeStats[], confidence: number) {
+async function saveSupportingRows(job: JobRow, state: JobState, stats: ThemeStats[], report: FounderReport) {
   const companyId = job.companies.id
-  const analysis  = state.analysis as Record<string, any>
   const reviews   = state.reviews as StoredReview[]
   const typeOf    = new Map(stats.map(t => [t.id, t]))
 
@@ -150,8 +102,8 @@ async function saveSupportingRows(job: JobRow, state: JobState, stats: ThemeStat
       token_estimate: e.tokenEstimate ?? null, error_message: e.error ?? null, occurred_at: e.timestamp,
     })))],
     ['explore card', () => supabaseAdmin.from('explore_cards').upsert({
-      company_id: companyId, hook_line: analysis.explore_hook, sub_line: analysis.one_line_insight,
-      category: job.companies.category, confidence_score: confidence, last_updated: nowISO(),
+      company_id: companyId, hook_line: exploreHook(report), sub_line: report.verdict,
+      category: job.companies.category, confidence_score: null, last_updated: nowISO(),
     }, { onConflict: 'company_id' })],
     ['company', () => supabaseAdmin.from('companies').update({ last_analyzed_at: nowISO() }).eq('id', companyId)],
   ]
@@ -162,8 +114,14 @@ async function saveSupportingRows(job: JobRow, state: JobState, stats: ThemeStat
 }
 
 export async function persistReport(job: JobRow, state: JobState, stats: ThemeStats[]) {
-  const report = buildReport(job, state, stats)
-  must('xray_results save', await supabaseAdmin.from('xray_results').upsert(report.row, { onConflict: 'company_id' }))
-  await saveSupportingRows(job, state, stats, report.confidence)
-  return { grounding: report.grounding, structural: report.structural }
+  const reviews = state.reviews!
+  const report  = buildFounderReport({
+    app: job.companies.name, stats, reviews, candidates: state.quoteCheck!.candidates, snapshot: state.snapshot!,
+    moments: state.moments ?? [], draft: state.draft!, proven: state.proven ?? [], openings: state.openings ?? [],
+  })
+  const problems = findReportProblems(report, new Map(reviews.map(r => [r.id, r.text])))
+  must('xray_results save', await supabaseAdmin.from('xray_results')
+    .upsert(buildRow(job, reviews, stats, report, problems), { onConflict: 'company_id' }))
+  await saveSupportingRows(job, state, stats, report)
+  return { problems, quoteCount: quotesIn(report).length }
 }

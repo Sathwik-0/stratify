@@ -1,8 +1,10 @@
-import { computeThemeStats, pickCandidates } from '@/lib/intelligence/evidence'
+import { computeThemeStats, pickCandidates, type EvidenceContext } from '@/lib/intelligence/evidence'
+import { reportableThemes } from '@/lib/founder/build'
+import { momentPool } from '@/lib/founder/moments'
 import { nowISO } from '@/lib/intelligence'
 import {
-  DailyLimitError, LABEL_BATCH_SIZE, PauseError, analyzeWithFramework, checkQuotes, discoverThemes, generateCeoPlaybook,
-  generateInvestmentAnalysis, labelBatch, type CallContext,
+  DailyLimitError, LABEL_BATCH_SIZE, MOMENT_BATCH_SIZE, PauseError, checkClaims, checkQuotes, claimBatches, discoverThemes,
+  findMoments, findOpenings, labelBatch, writeFindings, type CallContext,
 } from '@/lib/groq'
 import { scrapeReviews, ScrapeError } from '@/lib/reviews/scrape'
 import { LeaseLostError, claimJob, isRunnable, loadJob, saveJob, type JobRow, type JobState } from './state'
@@ -64,44 +66,66 @@ async function tagReviews(run: Run) {
   }
 }
 
+/** Each AI answer is saved as soon as it arrives, so a pause never pays for the same work twice. */
+async function readMoments(run: Run) {
+  const reviews = run.state.reviews!
+  const { name } = run.job.companies
+  const pool = momentPool(reviews, name)
+  while ((run.state.momentsRead ?? 0) < pool.length) {
+    const from  = run.state.momentsRead ?? 0
+    const found = await findMoments(name, pool.slice(from, from + MOMENT_BATCH_SIZE), reviews, run.ctx)
+    await checkpoint(run, { moments: [...(run.state.moments ?? []), ...found], momentsRead: from + MOMENT_BATCH_SIZE }, {
+      progress_percent: 72 + Math.round(Math.min(1, (from + MOMENT_BATCH_SIZE) / pool.length) * 8),
+    })
+  }
+}
+
+async function writeAndCheck(run: Run, context: EvidenceContext) {
+  const { name, category } = run.job.companies
+  const sector = category ?? 'Consumer App'
+  if (!run.state.draft) {
+    await checkpoint(run, {}, { current_step: 'Working out what to fix first', progress_percent: 82 })
+    await checkpoint(run, { draft: await writeFindings(name, sector, context, run.ctx) }, { current_step: 'Checking every claim against its reviews', progress_percent: 86 })
+  }
+  const batches = claimBatches(run.state.draft!.claims)
+  while ((run.state.claimsChecked ?? 0) < batches.length) {
+    const done   = run.state.claimsChecked ?? 0
+    const proven = await checkClaims(name, batches[done], context.reviews, run.ctx)
+    await checkpoint(run, { proven: [...(run.state.proven ?? []), ...proven], claimsChecked: done + 1 }, {
+      progress_percent: 86 + Math.round(((done + 1) / batches.length) * 6),
+    })
+  }
+  if (!run.state.openings) {
+    const openings = await findOpenings(name, sector, context, run.ctx)
+    await checkpoint(run, { openings }, { current_step: 'Saving the report', progress_percent: 96 })
+  }
+}
+
 async function writeReport(run: Run) {
   const reviews = run.state.reviews!
   const labels  = run.state.labels!
-  const { name, category } = run.job.companies
   const counted = computeThemeStats(run.state.themes!, labels, reviews)
   if (!run.state.quoteCheck) {
     await checkpoint(run, {}, { status: 'analyzing', current_step: 'Checking quotes against their themes', progress_percent: 67 })
     const quoteCheck = await checkQuotes({ stats: counted, candidates: pickCandidates(counted, labels, reviews), labels, reviews }, run.ctx)
-    await checkpoint(run, { quoteCheck }, { progress_percent: 72 })
+    await checkpoint(run, { quoteCheck }, { current_step: 'Finding who is leaving and which rivals they name', progress_percent: 72 })
   }
   const { candidates, droppedThemes, accuracy } = run.state.quoteCheck!
-  const stats = counted.filter(t => !droppedThemes.includes(t.id))
+  const stats = reportableThemes(counted, droppedThemes)
   if (stats.length < MIN_THEMES_FOR_REPORT) {
     throw new PipelineError('insufficient_evidence', 'analysis', `Only ${stats.length} clear themes in ${reviews.length} reviews. That is too little for an honest report.`, false)
   }
+  await readMoments(run)
+  await writeAndCheck(run, { stats, candidates, labels, reviews })
 
-  if (!run.state.analysis) {
-    await checkpoint(run, {}, { status: 'analyzing', current_step: 'Writing the report', progress_percent: 74 })
-    const analysis = await analyzeWithFramework({ companyName: name, category: category ?? 'Consumer App', stats, candidates, labels, reviews }, run.ctx)
-    await checkpoint(run, { analysis }, { current_step: 'Working out what to do next', progress_percent: 82 })
-  }
-  if (run.state.ceo === undefined) {
-    const ceo = await generateCeoPlaybook(name, run.state.analysis!, stats, run.ctx)
-    await checkpoint(run, { ceo }, { progress_percent: 88 })
-  }
-  if (run.state.investment === undefined) {
-    const investment = await generateInvestmentAnalysis(name, run.state.analysis!, stats, run.ctx)
-    await checkpoint(run, { investment }, { current_step: 'Saving the report', progress_percent: 94 })
-  }
-
-  const { grounding, structural } = await persistReport(run.job, run.state, stats)
+  const { problems, quoteCount } = await persistReport(run.job, run.state, stats)
   // Keep the snapshot (trends will need it) and the accounting; reviews already live in raw_data.
-  const { reviews: _r, labels: _l, analysis: _a, ceo: _c, investment: _i, themes: _t, quoteCheck: _q, events: _e, ...kept } = run.state
+  const { correlationId, pipeline, source, lease } = run.state
   const snapshot = { ...run.state.snapshot!, quoteAccuracy: accuracy, themes: stats.map(t => ({ name: t.name, kind: t.kind, count: t.count, percentage: t.percentage })) }
-  await saveJob(run.job.id, { ...kept, snapshot, events: [], usage: run.ctx.usage }, {
+  await saveJob(run.job.id, { correlationId, pipeline, source, lease, snapshot, events: [], usage: run.ctx.usage }, {
     status: 'completed', current_step: 'Report ready', progress_percent: 100, completed_at: nowISO(),
   }, { release: true })
-  console.log(`[job:${run.state.correlationId}] done: ${grounding.metrics.totalQuotes} quotes, grounding ${grounding.score}, structural ${structural.score}`)
+  console.log(`[job:${correlationId}] done: ${quoteCount} quotes, ${problems.length ? `problems: ${problems.join('; ')}` : 'all checks passed'}`)
 }
 
 function describeFailure(error: unknown, state: JobState) {

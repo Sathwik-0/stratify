@@ -3,9 +3,12 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import type { Labels, Theme } from '@/lib/intelligence/evidence'
 import type { TelemetryEvent } from '@/lib/intelligence'
 import type { CallUsage, QuoteCheck } from '@/lib/groq'
+import type { Draft, DraftOpening, Moment, ProvenClaim } from '@/lib/founder/types'
 import type { ScrapeSnapshot, StoredReview } from '@/lib/reviews/types'
 
-export const JOB_PIPELINE  = 'v5-grounded'
+export const JOB_PIPELINE  = 'v6-founder'
+/** Saved reports whose themes are counted the same way, so they can be compared fairly. */
+export const COMPARABLE_VERSIONS = ['v5-grounded', JOB_PIPELINE]
 export const ACTIVE_STATUSES = ['pending', 'scraping', 'scraped', 'classifying', 'analyzing']
 /** Jobs can wait hours for AI quota and resume. One older than this is badly wrong. */
 export const JOB_MAX_AGE_MS = 48 * 60 * 60_000
@@ -28,10 +31,13 @@ export interface JobState {
   themes?:       Theme[]
   labels?:       Labels
   quoteCheck?:   QuoteCheck
-  analysis?:     Record<string, unknown>
-  /** null means "tried, unusable"; undefined means "not attempted yet". */
-  ceo?:          Record<string, unknown> | null
-  investment?:   Record<string, unknown> | null
+  moments?:      Moment[]
+  /** How many of the reviews worth a close read are done. */
+  momentsRead?:  number
+  draft?:        Draft
+  proven?:       ProvenClaim[]
+  claimsChecked?: number
+  openings?:     DraftOpening[]
   usage:         CallUsage[]
   events:        TelemetryEvent[]
 }

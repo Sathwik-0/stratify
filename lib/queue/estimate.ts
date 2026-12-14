@@ -1,9 +1,9 @@
-/** Groq's free tier allows about 12 reports per rolling 24 hours. See claim_next_report in the database. */
-export const TOTAL_CAP   = 12
-export const LIBRARY_CAP = 9
+/** Groq's free tier allows about 6 reports per rolling 24 hours. See claim_next_report in the database. */
+export const TOTAL_CAP   = 6
+export const LIBRARY_CAP = 4
 
 const DAY_MS        = 24 * 60 * 60_000
-const REPORT_MS     = 3 * 60_000
+const REPORT_MS     = 5 * 60_000
 const MINUTE_MS     = 60_000
 const MINUTES_IN_HOUR = 60
 

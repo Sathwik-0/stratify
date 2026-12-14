@@ -8,19 +8,19 @@ const entry = (patch = {}) => ({ id: 'e', company_id: 'c', source: 'library', st
 const job = (status, metadata = {}, error_message = null) => ({ status, metadata, error_message })
 
 test('a free slot means minutes, and each report ahead adds to it', () => {
-  assert.equal(estimateWaitMs({ now, startedAt: [], ahead: 0 }), 3 * MIN)
-  assert.equal(estimateWaitMs({ now, startedAt: [], ahead: 2 }), 9 * MIN)
+  assert.equal(estimateWaitMs({ now, startedAt: [], ahead: 0 }), 5 * MIN)
+  assert.equal(estimateWaitMs({ now, startedAt: [], ahead: 2 }), 15 * MIN)
 })
 
 test('a full day waits for the oldest report to age out', () => {
   const startedAt = [now - 20 * HOUR, now - 22 * HOUR]
-  assert.equal(estimateWaitMs({ now, startedAt, ahead: 0, totalCap: 2 }), 2 * HOUR + 3 * MIN)
-  assert.equal(estimateWaitMs({ now, startedAt, ahead: 1, totalCap: 2 }), 4 * HOUR + 3 * MIN)
+  assert.equal(estimateWaitMs({ now, startedAt, ahead: 0, totalCap: 2 }), 2 * HOUR + 5 * MIN)
+  assert.equal(estimateWaitMs({ now, startedAt, ahead: 1, totalCap: 2 }), 4 * HOUR + 5 * MIN)
 })
 
 test('reports older than 24 hours do not count, and a quota pause is respected', () => {
-  assert.equal(estimateWaitMs({ now, startedAt: [now - 25 * HOUR], ahead: 0, totalCap: 1 }), 3 * MIN)
-  assert.equal(estimateWaitMs({ now, startedAt: [], ahead: 0, notBefore: now + 2 * HOUR }), 2 * HOUR + 3 * MIN)
+  assert.equal(estimateWaitMs({ now, startedAt: [now - 25 * HOUR], ahead: 0, totalCap: 1 }), 5 * MIN)
+  assert.equal(estimateWaitMs({ now, startedAt: [], ahead: 0, notBefore: now + 2 * HOUR }), 2 * HOUR + 5 * MIN)
 })
 
 test('waits are described in plain words and rounded up', () => {

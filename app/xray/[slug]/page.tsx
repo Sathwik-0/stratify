@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
+import FounderReport from '@/components/FounderReport'
 import { useParams, useRouter } from 'next/navigation'
 import Nav from '@/components/Nav'
 
@@ -484,6 +485,14 @@ export default function XRayPage() {
   )
 
   const { company, result: r } = data
+
+  // Reports made before the founder report keep their old layout until they are refreshed.
+  if (r.founder_report) return (
+    <main style={{ background: 'var(--cream)', minHeight: '100vh' }}>
+      <Nav />
+      <FounderReport app={company.name} category={company.category} report={r.founder_report} />
+    </main>
+  )
 
   // Confidence level handling
   const globalLevel   = r.confidence_level ?? 'moderate'

@@ -1,0 +1,38 @@
+.page { max-width: 760px; margin: 0 auto; padding: 0 20px 64px; font-size: 16px; line-height: 1.6; --soft: #6f6058; --good: #1f7a45; --link: #b8310f; }
+.page h1, .page h2, .page h3, .adLine { font-family: var(--font-fraunces), Georgia, serif; letter-spacing: -0.02em; line-height: 1.15; }
+.header { padding: 44px 0 28px; }
+.category { color: var(--link); font-weight: 600; font-size: 14px; }
+.header h1 { font-size: clamp(34px, 7vw, 52px); font-weight: 900; margin: 6px 0 16px; }
+.verdict { font-size: 20px; line-height: 1.5; margin-bottom: 22px; max-width: 640px; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 14px; color: var(--soft); list-style: none; }
+.facts b { color: var(--charcoal); }
+.contents { display: flex; flex-wrap: wrap; gap: 8px 18px; border-block: 1px solid var(--border); padding: 12px 0; font-size: 14px; }
+.contents a { color: var(--charcoal); font-weight: 500; }
+.section { padding: 44px 0 8px; scroll-margin-top: 64px; }
+.section h2 { font-size: 30px; font-weight: 700; }
+.sub { color: var(--soft); margin-top: 8px; }
+.item { border-top: 1px solid var(--border); padding: 22px 0; }
+.item:first-of-type { margin-top: 20px; }
+.item p { margin: 6px 0; }
+.item h3 { font-size: 20px; font-weight: 700; }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 16px; }
+.count { white-space: nowrap; font-size: 18px; font-weight: 700; }
+.count small { font-weight: 400; color: var(--soft); font-size: 13px; }
+.bar { height: 8px; background: rgba(8, 3, 3, 0.06); margin: 10px 0 12px; border-radius: 4px; overflow: hidden; }
+.bar span { display: block; height: 100%; border-radius: 4px; }
+.praise { background: var(--good); }
+.complaint { background: var(--red); }
+.adLine { font-size: 22px; line-height: 1.3; }
+.quote { margin-top: 10px; padding: 12px 16px; background: rgba(255, 255, 255, 0.5); border-radius: 6px; font-size: 15px; }
+.item .quote p, .quote p { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.quote footer { font-size: 13px; color: var(--soft); margin-top: 6px; }
+.stars { color: #9a6200; letter-spacing: 1px; }
+.stars i { opacity: 0.25; font-style: normal; }
+.more { margin-top: 10px; }
+.more summary { cursor: pointer; font-weight: 500; font-size: 14px; color: var(--link); }
+.thin { border: 1px dashed rgba(8, 3, 3, 0.3); border-radius: 6px; padding: 16px 18px; margin-top: 18px; }
+.table { width: 100%; border-collapse: collapse; margin: 18px 0 6px; }
+.table th, .table td { text-align: left; padding: 10px 8px 10px 0; border-bottom: 1px solid var(--border); font-weight: 400; }
+.table thead th { font-size: 14px; color: var(--soft); font-weight: 500; }
+.unknowns { padding-left: 20px; margin-top: 16px; }
+@media (max-width: 480px) { .row { flex-direction: column; } }

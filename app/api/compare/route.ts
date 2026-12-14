@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { compareCompanies, type ComparableApp } from '@/lib/groq'
-import { JOB_PIPELINE } from '@/lib/pipeline/state'
+import { COMPARABLE_VERSIONS } from '@/lib/pipeline/state'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { normalizeXrayResult } from '@/lib/xray-normalize'
 
@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Reports made before quotes were linked to reviews cannot support an honest comparison.
-    const outdated = [{ comp: compA, xray: xrayA }, { comp: compB, xray: xrayB }].filter(x => x.xray.pipeline_version !== JOB_PIPELINE)
+    const outdated = [{ comp: compA, xray: xrayA }, { comp: compB, xray: xrayB }].filter(x => !COMPARABLE_VERSIONS.includes(x.xray.pipeline_version))
     if (outdated.length) {
       const names = outdated.map(x => x.comp.name).join(' and ')
       return Response.json({ error: `${names}: this report is from an older version and needs a refresh before it can be compared.` }, { status: 409 })

@@ -1,4 +1,5 @@
 'use client'
+import type { FounderReport, ReportTheme } from '@/lib/founder/types'
 import { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Nav from '@/components/Nav'
@@ -104,6 +105,23 @@ function SearchInput({
       )}
     </div>
   )
+}
+
+/** Founder reports show counted themes; older reports still show their section headlines. */
+function sideRows(xray: any): Array<{ label: string; value?: string }> {
+  const report = xray?.founder_report as FounderReport | undefined
+  if (!report) return [
+    { label: 'Money Engine',    value: xray?.money_engine?.headline },
+    { label: 'Moat',            value: xray?.moat_analysis?.headline },
+    { label: 'Retention',       value: xray?.retention_architecture?.headline },
+    { label: 'Failure Surface', value: xray?.failure_surface?.headline },
+  ]
+  const list = (themes: ReportTheme[]) => themes.slice(0, 3).map(t => `${t.name} (${t.count})`).join(', ')
+  return [
+    { label: 'People like',     value: list(report.praise) },
+    { label: 'People complain', value: list(report.complaints) },
+    { label: 'Fix first',       value: report.fixes[0]?.action },
+  ]
 }
 
 export default function CompareContent() {
@@ -294,12 +312,7 @@ export default function CompareContent() {
                     "{side.data?.xray?.one_line_insight}"
                   </p>
 
-                  {[
-                    { label: 'Money Engine',    value: side.data?.xray?.money_engine?.headline },
-                    { label: 'Moat',            value: side.data?.xray?.moat_analysis?.headline },
-                    { label: 'Retention',       value: side.data?.xray?.retention_architecture?.headline },
-                    { label: 'Failure Surface', value: side.data?.xray?.failure_surface?.headline },
-                  ].map(row => (
+                  {sideRows(side.data?.xray).map(row => (
                     <div key={row.label} style={{ marginBottom: 16 }}>
                       <div style={{ fontSize: 10, fontFamily: 'DM Mono', color: 'var(--muted)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.8px' }}>{row.label}</div>
                       <div style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--charcoal)' }}>{row.value || '—'}</div>
@@ -308,8 +321,8 @@ export default function CompareContent() {
 
                   <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 16 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontSize: 11, fontFamily: 'DM Mono', color: 'var(--muted)' }}>Confidence:</span>
-                      <span style={{ fontFamily: 'Fraunces', fontSize: 22, fontWeight: 900, color: 'var(--red)' }}>{side.data?.xray?.confidence_score}%</span>
+                      <span style={{ fontFamily: 'Fraunces', fontSize: 22, fontWeight: 900, color: 'var(--red)' }}>{side.data?.xray?.review_count}</span>
+                      <span style={{ fontSize: 13, color: 'var(--muted)' }}>reviews read</span>
                     </div>
                     <button onClick={() => router.push(`/xray/${side.data?.company?.slug}`)}
                       style={{ background: 'none', border: '1px solid var(--border)', padding: '6px 14px', fontSize: 12, fontFamily: 'DM Sans', cursor: 'pointer', borderRadius: 2, color: 'var(--charcoal)' }}>

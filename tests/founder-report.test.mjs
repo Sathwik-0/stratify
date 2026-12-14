@@ -16,7 +16,7 @@ test('the draft may only cite reviews offered under that theme', () => {
     fixes: [{ theme_id: 'T1', do: 'Show an honest arrival time', because: 'Orders arrive late', check: 'Measure late orders', quote_ids: ['R1'] }, { theme_id: 'T2', do: 'Change praise', because: 'b', quote_ids: ['R3'] }],
     unknowns: ['How many orders arrive late?', 'What share wait 30 minutes?'],
   }, { stats, candidates })
-  assert.deepEqual(draft.claims, [{ id: 'T:T1', text: 'Orders arrive late.', cites: [0] }, { id: 'F:T1', text: 'Orders arrive late.', cites: [1] }])
+  assert.deepEqual(draft.claims, [{ id: 'T:T1', topic: 'Late delivery', text: 'Orders arrive late.', cites: [0] }, { id: 'F:T1', topic: 'Late delivery', text: 'Orders arrive late.', cites: [1] }])
   assert.equal(draft.fixes.length, 1, 'only complaints can be fixed')
   assert.deepEqual(draft.unknowns, ['How many orders arrive late?'])
 })
@@ -29,10 +29,11 @@ test('suggestions with made-up targets are dropped', () => {
 test('claims without real proof are dropped and unsupported ones are rewritten', () => {
   const claims = [{ id: 'A', text: 'Orders arrive late.', cites: [0, 2] }, { id: 'B', text: 'Support is rude.', cites: [0] }, { id: 'C', text: 'Every order is late.', cites: [1] }, { id: 'D', text: 'Late by 90 minutes.', cites: [0] }, { id: 'E', text: 'x.', cites: [0] }]
   const proven = parseChecks({ results: [
-    { id: 'A', proof: [{ id: 'R0', words: 'was late' }, { id: 'R2', words: 'late again' }, { id: 'R1', words: 'late delivery' }], unsupported_part: null },
-    { id: 'B', proof: [{ id: 'R0', words: 'staff were rude' }] },
-    { id: 'C', proof: [{ id: 'R1', words: 'late delivery' }], unsupported_part: 'every', rewrite: 'an order came late' },
-    { id: 'D', proof: [{ id: 'R0', words: 'was late' }], unsupported_part: 'none' },
+    { id: 'C1', proof: [{ id: 'R0', words: 'was late' }, { id: 'R2', words: 'late again' }, { id: 'R1', words: 'late delivery' }], unsupported_part: null },
+    { id: 'C2', proof: [{ id: 'R0', words: 'staff were rude' }] },
+    { id: 'c3', proof: [{ id: 'R1', words: 'late delivery' }], unsupported_part: 'every', rewrite: 'an order came late' },
+    { id: 'C4', proof: [{ id: 'R0', words: 'was late' }], unsupported_part: 'none' },
+    { id: 'C5', about_topic: false, proof: [{ id: 'R0', words: 'was late' }] },
   ] }, claims, reviews)
   assert.deepEqual(proven, [{ id: 'A', text: 'Orders arrive late.', proof: [2, 0] }, { id: 'C', text: 'An order came late.', proof: [1] }])
 })
@@ -47,7 +48,7 @@ test('openings need two proofs, and overpromising ad lines are removed', () => {
 })
 
 test('claims are checked in small batches', () => {
-  assert.deepEqual(claimBatches(Array.from({ length: 17 }, (_, i) => ({ id: String(i) }))).map(b => b.length), [8, 8, 1])
+  assert.deepEqual(claimBatches(Array.from({ length: 17 }, (_, i) => ({ id: String(i) }))).map(b => b.length), [6, 6, 5])
   assert.deepEqual(claimBatches([]), [])
 })
 

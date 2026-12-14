@@ -1,7 +1,7 @@
 import type { Candidates, ThemeStats } from '@/lib/intelligence/evidence'
 import type { ScrapeSnapshot, StoredReview } from '@/lib/reviews/types'
 import { summariseMoments } from './moments'
-import { joinList, maskPrivate, midSentence } from './text'
+import { maskPrivate, midSentence } from './text'
 import type { Draft, DraftOpening, FounderReport, Moment, ProvenClaim, Quote, ReportFix, ReportTheme } from './types'
 
 export const MIN_THEME_REVIEWS   = 5
@@ -34,7 +34,7 @@ export function buildVerdict(app: string, stats: ThemeStats[]): string {
   const wrongs = stats.filter(t => t.kind === 'complaint').slice(0, 3).map(name)
   const praise = liked ? `What people like most about ${app}: ${name(liked)}.` : `No single thing stands out as a reason people choose ${app}.`
   if (!wrongs.length) return praise
-  return `${praise} ${wrongs.length > 1 ? 'The biggest complaints' : 'The biggest complaint'}: ${joinList(wrongs)}.`
+  return `${praise} ${wrongs.length > 1 ? 'The biggest complaints' : 'The biggest complaint'}: ${wrongs.join(', ')}.`
 }
 
 export function buildFounderReport(input: FounderInput): FounderReport {
@@ -56,7 +56,7 @@ export function buildFounderReport(input: FounderInput): FounderReport {
   }).sort((a, b) => b.count - a.count)
 
   const moments  = summariseMoments(input.moments, reviews)
-  const isEnough = moments.returning.length >= MIN_STAYING_REVIEWS
+  const isEnough = moments.staying.length >= MIN_STAYING_REVIEWS
   const quoteAll = (numbers: number[]) => numbers.slice(0, MAX_PEOPLE_QUOTES).map(toQuote)
 
   return {
@@ -66,7 +66,7 @@ export function buildFounderReport(input: FounderInput): FounderReport {
     fixes,
     praise:     stats.filter(t => t.kind === 'praise').map(toTheme),
     complaints: stats.filter(t => t.kind === 'complaint').map(toTheme),
-    staying:    { count: moments.returning.length, isEnough, quotes: isEnough ? quoteAll(moments.returning) : [] },
+    staying:    { count: moments.staying.length, isEnough, quotes: isEnough ? quoteAll(moments.staying) : [] },
     leaving:    { count: moments.leaving.length, quotes: quoteAll(moments.leaving) },
     rivals: {
       people: moments.rivals.people.length,

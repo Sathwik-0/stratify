@@ -20,6 +20,7 @@ const REPEAT_USE  = /\byears?\b|\bmonths?\b|\bdaily\b|\bevery ?day\b|\bmany time
 const JUST_SUITED = /\b(?:for|in) (?:my |our |your )?(?:daily|every ?day)(?: \w+)? ?(?:use|needs?|life|uses|purpose)/i
 const COMPARES    = /\bbetter\b|\bbest\b|\bthan\b/i
 
+const HAPPY_RATING = 4
 const TYPES: MomentType[] = ['leaving', 'returning', 'prefers_rival', 'prefers_this']
 
 /** Reviews worth a close read. Reading all of them would double the cost of a report. */
@@ -55,7 +56,8 @@ export function clearExits(reviews: StoredReview[]): Moment[] {
 
 export interface MomentSummary {
   leaving:   number[]
-  returning: number[]
+  /** Long-time or repeat users who are still happy. An angry one explains leaving, not staying. */
+  staying:   number[]
   rivals:    { people: number[]; apps: Array<{ name: string; better: number[]; worse: number[] }> }
 }
 
@@ -67,9 +69,11 @@ export function summariseMoments(found: Moment[], reviews: StoredReview[]): Mome
   const apps = [...new Set(all.flatMap(m => m.rivals))]
     .map(name => ({ name, better: people('prefers_rival', name), worse: people('prefers_this', name) }))
     .sort((a, b) => b.better.length - a.better.length || b.worse.length - a.worse.length)
+  const leaving = people('leaving').filter(n => !happier.has(n))
+  const rivalFans = people('prefers_rival')
   return {
-    leaving:   people('leaving').filter(n => !happier.has(n)),
-    returning: people('returning'),
-    rivals:    { people: people('prefers_rival'), apps },
+    leaving,
+    staying:   people('returning').filter(n => (reviews[n].rating ?? 0) >= HAPPY_RATING && !leaving.includes(n) && !rivalFans.includes(n)),
+    rivals:    { people: rivalFans, apps },
   }
 }

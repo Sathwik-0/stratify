@@ -82,9 +82,9 @@ function Rivals({ app, report }: { app: string; report: Report }) {
   if (!apps.length) return <Thin title="No rivals named.">None of the reviews we read compare {app} with another app.</Thin>
   return (
     <>
-      <p className={s.sub}>{people} of {report.sample.read} reviewers {people === 1 ? 'says' : 'say'} another app is better than {app}. A reviewer can name more than one.</p>
+      <p className={s.sub}>{people} of {report.sample.read} reviewers {people === 1 ? 'says' : 'say'} another app is better than {app}, or that they are moving to it. A reviewer can name more than one.</p>
       <table className={s.table}>
-        <thead><tr><th scope="col">App</th><th scope="col">Say it&apos;s better</th><th scope="col">Say it&apos;s worse</th></tr></thead>
+        <thead><tr><th scope="col">App</th><th scope="col">Better, or moving to it</th><th scope="col">Worse</th></tr></thead>
         <tbody>{apps.map(a => <tr key={a.name}><th scope="row">{a.name}</th><td>{a.better}</td><td>{a.worse}</td></tr>)}</tbody>
       </table>
       <Quotes quotes={quotes} />
@@ -119,10 +119,10 @@ export default function FounderReport({ app, category, report }: { app: string; 
       <Section id="choose" title="Why people choose it">
         <ThemeList themes={report.praise} kind="praise" read={sample.read} largest={largest} />
       </Section>
-      <Section id="stay" title="Why they stay" sub={staying.isEnough ? `${staying.count} of ${sample.read} reviewers say they use ${app} regularly or have for a long time. In their words:` : undefined}>
+      <Section id="stay" title="Why they stay" sub={staying.isEnough ? `${staying.count} of ${sample.read} reviewers gave 4 or 5 stars and say they use ${app} regularly or have for a long time. In their words:` : undefined}>
         {staying.isEnough ? <Quotes quotes={staying.quotes} show={3} /> : (
           <Thin title="Not enough evidence to say.">
-            Only {staying.count} of {sample.read} reviewers {staying.count === 1 ? 'says they use' : 'say they use'} {app} regularly or have for a long time. That&apos;s too few to explain why people stay.
+            Only {staying.count} of {sample.read} reviewers gave 4 or 5 stars and {staying.count === 1 ? 'says they use' : 'say they use'} {app} regularly or have for a long time. That&apos;s too few to explain why people stay.
           </Thin>
         )}
       </Section>

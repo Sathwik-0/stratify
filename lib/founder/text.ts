@@ -6,8 +6,10 @@ export const normalise = (text: unknown): string =>
 
 /** Where the words appear in the review, or -1. Guards against quotes the AI made up. */
 export function positionOfWords(review: string | undefined, words: unknown): number {
-  const needle = normalise(words)
-  return needle.length < MIN_PROOF_CHARS ? -1 : ` ${normalise(review)} `.indexOf(` ${needle} `)
+  // The AI sometimes joins two snippets with "...". Each one must be in the review.
+  const snippets  = String(words ?? '').split(/\.{3,}|…/).map(normalise).filter(Boolean)
+  const positions = snippets.map(s => s.length < MIN_PROOF_CHARS ? -1 : ` ${normalise(review)} `.indexOf(` ${s} `))
+  return positions.length && positions.every(at => at >= 0) ? Math.min(...positions) : -1
 }
 
 const PRIVATE: Array<[RegExp, string]> = [
@@ -29,7 +31,7 @@ export function hasOnlyNumbersFrom(claim: string, sources: string[]): boolean {
 }
 
 const EXAGGERATION = /\b(?:often|always|consistently|frequently|constantly|regularly) /gi
-const OVERPROMISE  = /\b(?:always|never|instant(?:ly)?|immediate(?:ly)?|every|guaranteed?|exactly|perfect(?:ly)?|zero|best|fastest|cheapest|no more)\b|\d|[%₹]/i
+const OVERPROMISE  = /\b(?:always|never|instant(?:ly)?|immediate(?:ly)?|right away|each|any|every|guaranteed?|exactly|perfect(?:ly)?|zero|best|fastest|cheapest|no more)\b|\d|[%₹]/i
 
 export const isOverpromise = (line: string): boolean => OVERPROMISE.test(line)
 
@@ -42,6 +44,3 @@ export function tidySentence(text: string): string {
 /** "Poor support" becomes "poor support" mid-sentence, but "UPI failures" stays as it is. */
 export const midSentence = (name: string): string =>
   /^[A-Z][a-z]/.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name
-
-export const joinList = (items: string[]): string =>
-  items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`

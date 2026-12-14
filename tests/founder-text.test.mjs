@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { hasOnlyNumbersFrom, isOverpromise, joinList, maskPrivate, midSentence, positionOfWords, tidySentence } from '../lib/founder/text.ts'
+import { hasOnlyNumbersFrom, isOverpromise, maskPrivate, midSentence, positionOfWords, tidySentence } from '../lib/founder/text.ts'
 import { confirmRivals, rivalsIn } from '../lib/founder/rivals.ts'
 import { clearExits, momentPool, parseMoments, summariseMoments } from '../lib/founder/moments.ts'
 
@@ -11,6 +11,8 @@ test('proof must really be in the review, as whole words', () => {
   assert.equal(positionOfWords('The refund came quickly', 'refund not given'), -1)
   assert.equal(positionOfWords('they cancelled it', 'cancel'), -1, 'part of a word is not proof')
   assert.equal(positionOfWords('bad', 'bad'), -1, 'too short to prove anything')
+  assert.equal(positionOfWords('late by an hour and then no refund came', 'late by an hour... no refund came'), 0, 'two joined snippets')
+  assert.equal(positionOfWords('late by an hour', 'late by an hour... no refund came'), -1, 'one of them is invented')
   assert.ok(positionOfWords('बहुत खराब सर्विस है', 'खराब सर्विस') > 0, 'works in Hindi')
 })
 
@@ -35,7 +37,6 @@ test('sentences lose exaggeration and ad lines cannot overpromise', () => {
   assert.equal(isOverpromise('Support that resolves instantly'), true)
   assert.equal(isOverpromise('Support with real people'), false)
   assert.equal(midSentence('UPI failures'), 'UPI failures')
-  assert.equal(joinList(['a', 'b', 'c']), 'a, b and c')
 })
 
 test('rivals must be named in the review and never include the app itself', () => {
@@ -76,4 +77,11 @@ test('each person counts once and happier switchers are not leavers', () => {
   assert.deepEqual(summary.leaving, [0])
   assert.deepEqual(summary.rivals.people, [0])
   assert.deepEqual(summary.rivals.apps.map(a => [a.name, a.better.length, a.worse.length]), [['Blinkit', 1, 1], ['Amazon', 1, 0]])
+})
+
+test('only happy repeat users explain why people stay', () => {
+  const reviews = [review('x', 5), review('x', 1), review('x', 5)]
+  const returning = [0, 1, 2].map(n => ({ n, type: 'returning', rivals: [], words: 'for 2 years' }))
+  const summary = summariseMoments([...returning, { n: 2, type: 'leaving', rivals: [], words: 'x' }], reviews)
+  assert.deepEqual(summary.staying, [0])
 })

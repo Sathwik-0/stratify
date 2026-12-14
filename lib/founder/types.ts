@@ -56,7 +56,7 @@ export interface Moment {
   words:  string
 }
 
-export interface Claim { id: string; text: string; cites: number[] }
+export interface Claim { id: string; topic: string; text: string; cites: number[] }
 
 /** A claim whose proof was found, word for word, in the reviews. */
 export interface ProvenClaim { id: string; text: string; proof: number[] }

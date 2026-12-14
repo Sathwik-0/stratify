@@ -2,9 +2,11 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Nav from '@/components/Nav'
+import { readyFirst } from '@/lib/explore'
 
 const KNOWN = [
   { slug: 'swiggy',   name: 'Swiggy',   category: 'Food Delivery' },
+  { slug: 'zepto',    name: 'Zepto',    category: 'Quick Commerce' },
   { slug: 'zerodha',  name: 'Zerodha',  category: 'Fintech / Trading' },
   { slug: 'phonepe',  name: 'PhonePe',  category: 'Payments' },
   { slug: 'zomato',   name: 'Zomato',   category: 'Food Delivery' },
@@ -38,7 +40,7 @@ export default function ExplorePage() {
   }, [])
 
   const cats     = ['All', ...Array.from(new Set(KNOWN.map(c => c.category)))]
-  const filtered = KNOWN.filter(c => filter === 'All' || c.category === filter)
+  const filtered = readyFirst(KNOWN.filter(c => filter === 'All' || c.category === filter), isAnalyzed)
 
   // ── analyze known slug ────────────────────────────────────────────
   async function analyzeSlug(slug: string) {
@@ -135,7 +137,7 @@ export default function ExplorePage() {
             Business Intelligence Feed
           </h1>
           <p style={{ fontSize: 15, color: 'var(--muted)', maxWidth: 480, lineHeight: 1.7, marginBottom: 28 }}>
-            Click any company below — or search for any Indian consumer app and we'll analyze it instantly.
+            Demo reports open instantly. For any other Indian consumer app, we read its Google Play reviews and build a report in about two minutes.
           </p>
 
           {/* Search box */}
@@ -145,7 +147,7 @@ export default function ExplorePage() {
                 value={query}
                 onChange={e => { setQuery(e.target.value); setSearchMsg('') }}
                 onKeyDown={e => e.key === 'Enter' && handleSearch()}
-                placeholder="Search any company (e.g. Dunzo, Nykaa, BYJU'S)…"
+                placeholder="Search any company (e.g. Blinkit, BigBasket, Meesho)…"
                 style={{
                   flex: 1, padding: '12px 18px', fontFamily: 'DM Sans', fontSize: 14,
                   background: '#fff', border: 'none', outline: 'none', color: 'var(--charcoal)',
@@ -233,7 +235,7 @@ export default function ExplorePage() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16, alignItems: 'flex-start' }}>
                     <span style={{ fontSize: 10, fontFamily: 'DM Mono', color: 'var(--muted)' }}>{String(i+1).padStart(2,'0')}</span>
                     <div style={{ display: 'flex', gap: 6 }}>
-                      {analyzed && <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: '0.8px', textTransform: 'uppercase', color: '#27AE60', background: 'rgba(39,174,96,0.1)', padding: '2px 8px', borderRadius: 2 }}>Analyzed</span>}
+                      {analyzed && <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: '0.8px', textTransform: 'uppercase', color: '#27AE60', background: 'rgba(39,174,96,0.1)', padding: '2px 8px', borderRadius: 2 }}>Demo report</span>}
                       <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.8px', textTransform: 'uppercase', color: 'var(--red)', background: 'rgba(232,68,31,0.08)', padding: '2px 8px', borderRadius: 2 }}>{company.category}</span>
                     </div>
                   </div>
@@ -244,7 +246,7 @@ export default function ExplorePage() {
                   }
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <span style={{ fontSize: 12, color: analyzed ? 'var(--charcoal)' : 'var(--red)', fontWeight: 600 }}>
-                      {isRunning ? 'Starting...' : analyzed ? 'View X-Ray →' : 'Run X-Ray →'}
+                      {isRunning ? 'Starting...' : analyzed ? 'Open report →' : 'Run X-Ray →'}
                     </span>
                     {isRunning && <div style={{ width: 14, height: 14, border: '2px solid var(--red)', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />}
                   </div>

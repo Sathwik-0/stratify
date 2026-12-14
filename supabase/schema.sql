@@ -258,6 +258,7 @@ CREATE TABLE public.xray_results (
   zod_validation_passed boolean DEFAULT true,
   zod_errors text[],
   eval_summary jsonb,
+  founder_report jsonb,
   canonical_entity_id text
 );
 
@@ -361,6 +362,7 @@ CREATE VIEW public.fresh_xray_results AS
 CREATE OR REPLACE FUNCTION public.fail_timed_out_jobs()
  RETURNS void
  LANGUAGE sql
+ SET search_path TO 'public'
 AS $function$
   UPDATE jobs 
   SET status = 'failed', 
@@ -398,6 +400,9 @@ BEGIN
   END LOOP;
 END;
 $function$;
+
+-- Only the event trigger runs this; nobody may call it over the API.
+REVOKE EXECUTE ON FUNCTION public.rls_auto_enable() FROM PUBLIC, anon, authenticated;
 
 -- New tables in public get row level security automatically.
 CREATE EVENT TRIGGER ensure_rls ON ddl_command_end

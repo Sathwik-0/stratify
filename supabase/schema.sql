@@ -258,7 +258,8 @@ CREATE TABLE public.xray_results (
   zod_validation_passed boolean DEFAULT true,
   zod_errors text[],
   eval_summary jsonb,
-  canonical_entity_id text
+  canonical_entity_id text,
+  founder_report jsonb
 );
 
 COMMENT ON COLUMN public.raw_data.source IS 'play_store | app_store | reddit | news | job_postings';

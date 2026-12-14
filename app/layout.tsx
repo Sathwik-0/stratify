@@ -55,7 +55,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       lang="en"
       className={`${fraunces.variable} ${dmSans.variable} ${dmMono.variable}`}
     >
-      <body>{children}</body>
+      <body>
+        {children}
+        <p style={{ borderTop: '1px solid var(--border)', padding: '16px 32px', textAlign: 'center', fontSize: 12, color: 'var(--muted)', background: 'var(--cream)' }}>
+          Stratify is still in development. Reports and features may change.
+        </p>
+      </body>
     </html>
   )
 }

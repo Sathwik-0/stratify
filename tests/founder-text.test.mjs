@@ -112,3 +112,21 @@ test('theme names read as plain words, not Title Case labels', async () => {
   assert.equal(plainThemeName('Forced biometric for UPI'), 'Forced biometric for UPI')
   assert.equal(plainThemeName('Late Delivery'), 'Late Delivery')
 })
+
+test('advice to others is not counted as the writer leaving', () => {
+  const reviews = [
+    review('please uninstall this app , this is worst'),
+    review("please don't download this nor order any thing"),
+    review('Never install'),
+    review("very very bad and worst service and I'm not going to use Swiggy any more"),
+    review('finally deleted the account and app. thank you.'),
+  ]
+  const items = [
+    { id: 'R0', type: 'leaving', words: 'please uninstall this app' },
+    { id: 'R1', type: 'leaving', words: "please don't download this" },
+    { id: 'R2', type: 'leaving', words: 'Never install' },
+    { id: 'R3', type: 'leaving', words: "I'm not going to use Swiggy any more" },
+    { id: 'R4', type: 'leaving', words: 'finally deleted the account and app' },
+  ]
+  assert.deepEqual(parseMoments({ items }, [0, 1, 2, 3, 4], reviews, 'Swiggy').map(m => m.n), [3, 4])
+})
